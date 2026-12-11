@@ -4,6 +4,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -13,6 +14,12 @@ import (
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver
 )
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Schema holds the migrations that define the kaged database.
+var Schema, _ = fs.Sub(migrations, "migrations")
 
 // Open opens the database at path, creating it with mode 0600 if needed.
 func Open(ctx context.Context, path string) (*sql.DB, error) {

@@ -110,6 +110,16 @@ CREATE INDEX sessions_account_id ON sessions (account_id);`)},
 	}
 }
 
+func TestSchemaApplies(t *testing.T) {
+	db := openTest(t)
+	if err := Migrate(context.Background(), db, Schema); err != nil {
+		t.Fatalf("Migrate(Schema) error = %v", err)
+	}
+	if v := schemaVersion(t, db); v < 1 {
+		t.Errorf("schema version = %d, want at least 1", v)
+	}
+}
+
 func TestMigrateFailureRollsBack(t *testing.T) {
 	db := openTest(t)
 	migrations := fstest.MapFS{
