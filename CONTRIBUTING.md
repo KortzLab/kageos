@@ -1,0 +1,111 @@
+# Contributing to KageOS
+
+Thanks for helping. This file covers the development setup, the checks a change must
+pass, and how commits are written.
+
+## Development setup
+
+KageOS runs on Linux only. You can develop on Linux, macOS or Windows; the Linux-only
+checks run in a development container.
+
+You need:
+
+- Go 1.27.5
+- Node.js 26 LTS
+- Git
+- Docker with Compose
+
+On Windows, keep line endings as they are in the repository:
+
+```sh
+git config core.autocrlf false
+```
+
+`.gitattributes` stores every text file with LF endings, which shell scripts and the
+container depend on.
+
+## Checks
+
+Run every check in the development container before you open a pull request:
+
+```sh
+docker compose -f compose.dev.yaml run --rm check
+```
+
+This builds the image from `dev/Dockerfile` the first time and runs `make check` against
+your working tree. Go modules, build caches and npm packages are kept in named volumes,
+so later runs are fast. The container's `web/node_modules` is a separate volume, so it
+never mixes with the packages installed on your host.
+
+`make check` runs, in order:
+
+| Target | What it does |
+|---|---|
+| `make vet` | `go vet ./...` |
+| `make staticcheck` | `staticcheck ./...` |
+| `make lint` | `golangci-lint run`, configured in `.golangci.yml` |
+| `make test` | `go test -race ./...` |
+| `make build` | static Linux binaries `kaged` and `kage` in `bin/` |
+| `make web-check` | `npm ci`, then type check, ESLint, Vitest and the production build of `web/` |
+
+CI runs the same checks on every pull request.
+
+Outside the container, Go code must still compile for Linux. This works on any host:
+
+```sh
+GOOS=linux go vet ./...
+GOOS=linux go build ./...
+```
+
+Linux-specific code lives in files ending in `_linux.go`. Do not add stub
+implementations for other operating systems.
+
+## Frontend
+
+The frontend lives in `web/` and uses React, TypeScript and Vite.
+
+```sh
+cd web
+npm ci
+npm run dev
+```
+
+Styles use the design tokens in `web/src/styles/tokens.css` and a CSS module per
+component. Do not add colours, fonts or shadows that are not tokens.
+
+## Tests
+
+- Go: table-driven tests next to the code they cover, run with the race detector.
+- Frontend: Vitest, in `*.test.ts` or `*.test.tsx` files next to the code.
+
+Test behaviour that a user or another module depends on. A bug fix comes with a test
+that fails without the fix.
+
+## Commits
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/):
+
+```
+<type>(<scope>): <summary>
+
+<why the change was made and what trade-off was chosen>
+```
+
+- Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`.
+- Scopes are module names, for example `auth`, `terminal`, `files`, `desktop`, `web`,
+  `installer`, `cli`, `deps`.
+- The summary is imperative, lower case, at most 72 characters and has no trailing
+  period: `fix(files): keep upload progress after reconnect`.
+- Wrap the body at 72 columns. Explain why, not which files changed.
+- One logical change per commit. Every commit builds and passes the checks.
+
+## Pull requests
+
+Work on a short-lived branch such as `feat/terminal-reattach` or `fix/upload-resume`.
+Fill in the pull request template: what changed and why, how you tested it, and
+screenshots for UI changes. Pull requests are squash- or rebase-merged.
+
+## Security
+
+Never report a vulnerability in a public issue or pull request. See
+[SECURITY.md](SECURITY.md).
