@@ -5,6 +5,7 @@ import {
   initialState,
   MIN_HEIGHT,
   MIN_WIDTH,
+  resizeRect,
   screenRect,
   snapTarget,
   windowsReducer,
@@ -164,5 +165,29 @@ describe('fitRect', () => {
   it('leaves a rect that already fits alone', () => {
     const rect = { x: 100, y: 100, width: 640, height: 480 };
     expect(fitRect(rect, bounds)).toEqual(rect);
+  });
+});
+
+describe('resizeRect', () => {
+  const start = { x: 100, y: 100, width: 600, height: 400 };
+
+  it.each([
+    ['e', 50, 0, { x: 100, y: 100, width: 650, height: 400 }],
+    ['s', 0, 30, { x: 100, y: 100, width: 600, height: 430 }],
+    ['w', 50, 0, { x: 150, y: 100, width: 550, height: 400 }],
+    ['n', 0, -20, { x: 100, y: 80, width: 600, height: 420 }],
+    ['se', 10, 10, { x: 100, y: 100, width: 610, height: 410 }],
+    ['nw', -10, -10, { x: 90, y: 90, width: 610, height: 410 }],
+  ] as const)('dragging %s by (%i, %i)', (edge, dx, dy, want) => {
+    expect(resizeRect(start, edge, dx, dy)).toEqual(want);
+  });
+
+  it('pins the opposite edge at the minimum size', () => {
+    expect(resizeRect(start, 'nw', 1000, 1000)).toEqual({
+      x: 100 + 600 - MIN_WIDTH,
+      y: 100 + 400 - MIN_HEIGHT,
+      width: MIN_WIDTH,
+      height: MIN_HEIGHT,
+    });
   });
 });

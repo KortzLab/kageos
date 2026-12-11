@@ -17,11 +17,6 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-window);
   background: var(--surface);
-  box-shadow: var(--shadow-window);
-}
-
-.mark {
-  display: block;
 }
 
 .title {

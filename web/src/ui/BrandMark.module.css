@@ -1,0 +1,9 @@
+.onDark,
+.onLight {
+  display: block;
+}
+
+:global(:root[data-theme='light']) .onDark,
+:global(:root:not([data-theme='light'])) .onLight {
+  display: none;
+}

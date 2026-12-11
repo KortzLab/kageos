@@ -112,3 +112,45 @@ export async function fetchSession(): Promise<Account | null> {
   const body = record(response);
   return { username: text(body.username), linuxUser: text(body.linux_user), role: text(body.role) };
 }
+
+export async function logout(): Promise<void> {
+  await request('POST', '/api/auth/logout');
+}
+
+export interface SessionInfo {
+  id: string;
+  createdAt: Date;
+  lastSeenAt: Date;
+  ip: string;
+  userAgent: string;
+  current: boolean;
+}
+
+function date(value: unknown): Date {
+  const parsed = new Date(text(value));
+  if (Number.isNaN(parsed.getTime())) {
+    throw malformed();
+  }
+  return parsed;
+}
+
+export async function fetchSessions(): Promise<SessionInfo[]> {
+  return list(await request('GET', '/api/auth/sessions')).map((item) => {
+    const session = record(item);
+    if (typeof session.current !== 'boolean') {
+      throw malformed();
+    }
+    return {
+      id: text(session.id),
+      createdAt: date(session.created_at),
+      lastSeenAt: date(session.last_seen_at),
+      ip: text(session.ip),
+      userAgent: text(session.user_agent),
+      current: session.current,
+    };
+  });
+}
+
+export async function revokeSession(id: string): Promise<void> {
+  await request('DELETE', `/api/auth/sessions/${encodeURIComponent(id)}`);
+}

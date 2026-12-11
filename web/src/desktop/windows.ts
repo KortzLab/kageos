@@ -19,6 +19,9 @@ export interface Bounds {
 /** Where a window sits. Snapped and maximised windows keep their normal rect to return to. */
 export type Placement = 'normal' | 'maximized' | 'left' | 'right';
 
+/** A placement the desktop decides the geometry of. */
+export type SnapPlacement = Exclude<Placement, 'normal'>;
+
 export interface AppWindow {
   id: string;
   appId: string;
@@ -66,23 +69,26 @@ export function initialState(bounds: Bounds): WindowsState {
   return { windows: [], focusedId: null, bounds, nextId: 1 };
 }
 
-/** The rectangle a window occupies on screen, after maximising or snapping. */
-export function screenRect(win: AppWindow, bounds: Bounds): Rect {
+/** The area a maximised or snapped window fills. */
+export function placementRect(placement: SnapPlacement, bounds: Bounds): Rect {
   const half = Math.floor(bounds.width / 2);
-  switch (win.placement) {
+  switch (placement) {
     case 'maximized':
       return { x: 0, y: 0, width: bounds.width, height: bounds.height };
     case 'left':
       return { x: 0, y: 0, width: half, height: bounds.height };
     case 'right':
       return { x: half, y: 0, width: bounds.width - half, height: bounds.height };
-    case 'normal':
-      return win.rect;
   }
 }
 
+/** The rectangle a window occupies on screen, after maximising or snapping. */
+export function screenRect(win: AppWindow, bounds: Bounds): Rect {
+  return win.placement === 'normal' ? win.rect : placementRect(win.placement, bounds);
+}
+
 /** The placement a window dragged to this pointer position would snap to. */
-export function snapTarget(pointer: { x: number; y: number }, bounds: Bounds): Placement | null {
+export function snapTarget(pointer: { x: number; y: number }, bounds: Bounds): SnapPlacement | null {
   if (pointer.y <= SNAP_DISTANCE) {
     return 'maximized';
   }
@@ -115,6 +121,31 @@ export function containRect(rect: Rect, bounds: Bounds): Rect {
   const x = clamp(rect.x, 0, bounds.width - width);
   const y = clamp(rect.y, 0, bounds.height - height);
   return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
+}
+
+export type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+/**
+ * The rect after dragging a resize handle by (dx, dy). Dragging the north or
+ * west edge past the minimum size stops the opposite edge from moving.
+ */
+export function resizeRect(start: Rect, edge: Edge, dx: number, dy: number): Rect {
+  let { x, y, width, height } = start;
+  if (edge.includes('e')) {
+    width = Math.max(MIN_WIDTH, start.width + dx);
+  }
+  if (edge.includes('s')) {
+    height = Math.max(MIN_HEIGHT, start.height + dy);
+  }
+  if (edge.includes('w')) {
+    width = Math.max(MIN_WIDTH, start.width - dx);
+    x = start.x + start.width - width;
+  }
+  if (edge.includes('n')) {
+    height = Math.max(MIN_HEIGHT, start.height - dy);
+    y = start.y + start.height - height;
+  }
+  return { x, y, width, height };
 }
 
 function clamp(value: number, min: number, max: number): number {

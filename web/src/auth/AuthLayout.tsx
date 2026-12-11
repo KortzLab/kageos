@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { BrandMark } from '../ui/BrandMark';
 import styles from './AuthLayout.module.css';
 
 interface Props {
@@ -13,7 +14,7 @@ export function AuthLayout({ title, description, children }: Props) {
   return (
     <main className={styles.screen}>
       <section className={styles.panel} aria-labelledby="auth-title">
-        <img className={styles.mark} src="/kageos-mark-dark-bg.svg" alt="" width={40} height={40} />
+        <BrandMark variant="full" size={40} />
         <h1 id="auth-title" className={styles.title}>
           {title}
         </h1>

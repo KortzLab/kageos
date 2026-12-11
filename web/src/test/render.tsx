@@ -3,10 +3,16 @@ import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 
+import { ThemeProvider } from '../lib/ThemeProvider';
+
 /** Renders with a fresh query client that does not retry, as each test needs. */
 export function renderWithQuery(ui: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={client}>
+      <ThemeProvider>{ui}</ThemeProvider>
+    </QueryClientProvider>,
+  );
 }
 
 type Route = (body: unknown) => { status: number; body?: unknown };
@@ -33,4 +39,14 @@ export function fakeServer(routes: Record<string, Route>) {
     }),
   );
   return requests;
+}
+
+/** jsdom has no matchMedia; this one reports every query as matching or not. */
+export function stubMatchMedia(matches: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
 }

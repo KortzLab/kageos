@@ -40,7 +40,7 @@ export function App() {
   if (!session.data) {
     return <Login />;
   }
-  return <Desktop />;
+  return <Desktop username={session.data.username} />;
 }
 
 /**

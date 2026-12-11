@@ -1,5 +1,252 @@
-import styles from './Desktop.module.css';
+import { useEffect, useReducer, useState } from 'react';
 
-export function Desktop() {
-  return <main className={styles.desktop} />;
+import { apps, appsById } from '../apps/registry';
+import { useSignOut } from '../auth/useSignOut';
+import { useMediaQuery } from '../lib/hooks';
+import { useTheme } from '../lib/theme';
+import { Menu, type MenuEntry } from '../ui/Menu';
+import { CommandPalette } from './CommandPalette';
+import type { Command } from './commands';
+import styles from './Desktop.module.css';
+import { layoutKey, loadLayout, saveLayout } from './layout';
+import { MobileLauncher } from './MobileLauncher';
+import { shortcutFor, shortcutLabels, type ShortcutAction } from './shortcuts';
+import { TASKBAR_HEIGHT, Taskbar } from './Taskbar';
+import { WindowFrame } from './WindowFrame';
+import {
+  initialState,
+  placementRect,
+  windowsReducer,
+  type Bounds,
+  type SnapPlacement,
+  type WindowAction,
+  type WindowsState,
+} from './windows';
+
+const MOBILE_QUERY = '(max-width: 767px)';
+const knownApps = new Set(apps.map((app) => app.id));
+
+/** The signed-in workspace: windows on wide screens, one app at a time on narrow ones. */
+export function Desktop({ username }: { username: string }) {
+  const mobile = useMediaQuery(MOBILE_QUERY);
+  return mobile ? <MobileLauncher /> : <WindowedDesktop username={username} />;
+}
+
+function desktopBounds(): Bounds {
+  return { width: window.innerWidth, height: Math.max(0, window.innerHeight - TASKBAR_HEIGHT) };
+}
+
+function restoredState(username: string): WindowsState {
+  const state = initialState(desktopBounds());
+  return windowsReducer(state, { type: 'restore', windows: loadLayout(localStorage, layoutKey(username), knownApps) });
+}
+
+type Popup = { kind: 'start' | 'context'; at: { x: number; y: number } } | { kind: 'palette' } | null;
+
+function WindowedDesktop({ username }: { username: string }) {
+  const [state, dispatch] = useReducer(windowsReducer, username, restoredState);
+  const [snapPreview, setSnapPreview] = useState<SnapPlacement | null>(null);
+  const [popup, setPopup] = useState<Popup>(null);
+  const { theme, setTheme } = useTheme();
+  const signOut = useSignOut();
+  const focused = state.windows.find((w) => w.id === state.focusedId);
+
+  useEffect(() => {
+    function onResize() {
+      dispatch({ type: 'setBounds', bounds: desktopBounds() });
+    }
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+
+  // Dragging dispatches on every pointer move; save once things settle.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      saveLayout(localStorage, layoutKey(username), state.windows);
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [state.windows, username]);
+
+  function openApp(appId: string) {
+    const app = appsById.get(appId);
+    if (app) {
+      dispatch({ type: 'open', appId, size: app.size });
+    }
+  }
+
+  const windowActions: Partial<Record<ShortcutAction, (id: string) => WindowAction>> = {
+    close: (id) => ({ type: 'close', id }),
+    minimize: (id) => ({ type: 'minimize', id }),
+    maximize: (id) => ({ type: 'toggleMaximize', id }),
+    snapLeft: (id) => ({ type: 'place', id, placement: 'left' }),
+    snapRight: (id) => ({ type: 'place', id, placement: 'right' }),
+  };
+
+  function runShortcut(action: ShortcutAction) {
+    if (action === 'palette') {
+      setPopup((current) => (current?.kind === 'palette' ? null : { kind: 'palette' }));
+    } else if (action === 'next') {
+      dispatch({ type: 'focusNext' });
+    } else if (focused) {
+      const toAction = windowActions[action];
+      if (toAction) {
+        dispatch(toAction(focused.id));
+      }
+    }
+  }
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const action = shortcutFor(event);
+      if (action) {
+        event.preventDefault();
+        runShortcut(action);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  });
+
+  const otherTheme = theme === 'dark' ? 'light' : 'dark';
+  const commands: Command[] = [
+    ...apps.map((app) => ({ id: `open-${app.id}`, label: `Open ${app.title}`, run: () => { openApp(app.id); } })),
+    ...(focused
+      ? [
+          { id: 'close', label: 'Close window', shortcut: shortcutLabels.close, run: () => { runShortcut('close'); } },
+          { id: 'minimize', label: 'Minimise window', shortcut: shortcutLabels.minimize, run: () => { runShortcut('minimize'); } },
+          {
+            id: 'maximize',
+            label: focused.placement === 'maximized' ? 'Restore window' : 'Maximise window',
+            shortcut: shortcutLabels.maximize,
+            run: () => { runShortcut('maximize'); },
+          },
+          { id: 'snap-left', label: 'Snap window to the left half', shortcut: shortcutLabels.snapLeft, run: () => { runShortcut('snapLeft'); } },
+          { id: 'snap-right', label: 'Snap window to the right half', shortcut: shortcutLabels.snapRight, run: () => { runShortcut('snapRight'); } },
+        ]
+      : []),
+    { id: 'next', label: 'Switch to next window', shortcut: shortcutLabels.next, run: () => { runShortcut('next'); } },
+    { id: 'theme', label: `Switch to ${otherTheme} theme`, run: () => { setTheme(otherTheme); } },
+    { id: 'sign-out', label: 'Sign out', run: () => { signOut.mutate(); } },
+  ];
+
+  const appEntries: MenuEntry[] = apps.map((app) => ({
+    kind: 'item',
+    id: app.id,
+    label: app.title,
+    icon: <app.icon size={16} aria-hidden />,
+    onSelect: () => { openApp(app.id); },
+  }));
+
+  const preview = snapPreview && placementRect(snapPreview, state.bounds);
+
+  return (
+    <div className={styles.desktop}>
+      <div
+        className={styles.surface}
+        style={{ bottom: TASKBAR_HEIGHT }}
+        onContextMenu={(event) => {
+          if (event.target === event.currentTarget) {
+            event.preventDefault();
+            setPopup({ kind: 'context', at: { x: event.clientX, y: event.clientY } });
+          }
+        }}
+      >
+        <ul className={styles.icons} aria-label="Apps">
+          {apps.map((app) => (
+            <li key={app.id}>
+              <button
+                type="button"
+                className={styles.icon}
+                onDoubleClick={() => { openApp(app.id); }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    openApp(app.id);
+                  }
+                }}
+              >
+                <span className={styles.tile}>
+                  <app.icon size={32} aria-hidden />
+                </span>
+                <span>{app.title}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        {state.windows.map((win, i) => {
+          const app = appsById.get(win.appId);
+          return (
+            app && (
+              <WindowFrame
+                key={win.id}
+                win={win}
+                app={app}
+                focused={win.id === state.focusedId}
+                zIndex={i + 1}
+                bounds={state.bounds}
+                dispatch={dispatch}
+                onSnapPreview={setSnapPreview}
+              />
+            )
+          );
+        })}
+
+        {preview && (
+          <div
+            className={styles.snapPreview}
+            style={{ left: preview.x, top: preview.y, width: preview.width, height: preview.height }}
+            aria-hidden
+          />
+        )}
+      </div>
+
+      <Taskbar
+        windows={state.windows}
+        focusedId={state.focusedId}
+        startOpen={popup?.kind === 'start'}
+        onStart={(at) => {
+          setPopup((current) => (current?.kind === 'start' ? null : { kind: 'start', at }));
+        }}
+        onWindow={(win) => {
+          dispatch(win.id === state.focusedId && !win.minimized ? { type: 'minimize', id: win.id } : { type: 'focus', id: win.id });
+        }}
+      />
+
+      {popup?.kind === 'start' && (
+        <Menu
+          label="Start"
+          at={popup.at}
+          above
+          header={<p className={styles.user}>Signed in as {username}</p>}
+          entries={[
+            ...appEntries,
+            { kind: 'separator', id: 'sep' },
+            { kind: 'item', id: 'palette', label: 'Search commands', shortcut: shortcutLabels.palette, onSelect: () => { setPopup({ kind: 'palette' }); } },
+            { kind: 'item', id: 'sign-out', label: 'Sign out', onSelect: () => { signOut.mutate(); } },
+          ]}
+          onClose={() => { setPopup(null); }}
+        />
+      )}
+      {popup?.kind === 'context' && (
+        <Menu
+          label="Desktop"
+          at={popup.at}
+          entries={[
+            ...appEntries.map((entry) => (entry.kind === 'item' ? { ...entry, label: `Open ${entry.label}` } : entry)),
+            { kind: 'separator', id: 'sep' },
+            { kind: 'item', id: 'theme', label: `Switch to ${otherTheme} theme`, onSelect: () => { setTheme(otherTheme); } },
+            { kind: 'item', id: 'palette', label: 'Search commands', shortcut: shortcutLabels.palette, onSelect: () => { setPopup({ kind: 'palette' }); } },
+          ]}
+          onClose={() => { setPopup(null); }}
+        />
+      )}
+      {popup?.kind === 'palette' && <CommandPalette commands={commands} onClose={() => { setPopup(null); }} />}
+    </div>
+  );
 }

@@ -4,3 +4,70 @@
   overflow: hidden;
   background: var(--bg);
 }
+
+.surface {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+}
+
+.icons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-4);
+  list-style: none;
+}
+
+.icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  width: 80px;
+  padding: var(--space-2) var(--space-1);
+  border: 0;
+  border-radius: var(--radius-menu);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-12);
+  cursor: default;
+}
+
+.icon:hover {
+  background: var(--surface);
+}
+
+.icon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-window);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.snapPreview {
+  position: absolute;
+  z-index: 4000;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-window);
+  pointer-events: none;
+}
+
+.user {
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-12);
+}
