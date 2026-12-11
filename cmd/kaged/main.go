@@ -20,8 +20,11 @@ import (
 	"github.com/kageos/kageos/internal/certs"
 	"github.com/kageos/kageos/internal/config"
 	"github.com/kageos/kageos/internal/httpapi"
+	"github.com/kageos/kageos/internal/procs"
 	"github.com/kageos/kageos/internal/secrets"
 	"github.com/kageos/kageos/internal/store"
+	"github.com/kageos/kageos/internal/stream"
+	"github.com/kageos/kageos/internal/sysinfo"
 	"github.com/kageos/kageos/internal/sysusers"
 	"github.com/kageos/kageos/internal/terminal"
 	"github.com/kageos/kageos/internal/version"
@@ -110,6 +113,7 @@ func run(configPath string) error {
 			Auth:     authSvc,
 			Terminal: terminals,
 			Snippets: &terminal.Snippets{DB: db, Now: time.Now},
+			Stream:   newStreamHub(log),
 			Static:   static,
 			Log:      log,
 		}),
@@ -186,6 +190,20 @@ func pruneSessions(ctx context.Context, svc *auth.Service, log *slog.Logger) {
 			}
 		}
 	}
+}
+
+// newStreamHub registers the live data browsers can subscribe to.
+func newStreamHub(log *slog.Logger) *stream.Hub {
+	hub := stream.NewHub(log)
+	hub.Register("metrics", time.Second, func() stream.Producer {
+		var c sysinfo.Collector
+		return func(ctx context.Context) (any, error) { return c.Collect(ctx) }
+	})
+	hub.Register("processes", 2*time.Second, func() stream.Producer {
+		l := procs.NewLister()
+		return func(context.Context) (any, error) { return l.List() }
+	})
+	return hub
 }
 
 func newLogger(cfg config.Log) *slog.Logger {

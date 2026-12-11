@@ -17,6 +17,7 @@ import (
 	"github.com/kageos/kageos/internal/auth"
 	"github.com/kageos/kageos/internal/secrets"
 	"github.com/kageos/kageos/internal/store"
+	"github.com/kageos/kageos/internal/stream"
 	"github.com/kageos/kageos/internal/sysusers"
 	"github.com/kageos/kageos/internal/terminal"
 )
@@ -38,6 +39,19 @@ func currentUser(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return u.Username
+}
+
+// testHub has one topic, "ticks", that counts up every 10 ms.
+func testHub(log *slog.Logger) *stream.Hub {
+	hub := stream.NewHub(log)
+	hub.Register("ticks", 10*time.Millisecond, func() stream.Producer {
+		n := 0
+		return func(context.Context) (any, error) {
+			n++
+			return n, nil
+		}
+	})
+	return hub
 }
 
 type testServer struct {
@@ -88,6 +102,7 @@ func newTestServer(t *testing.T) testServer {
 		DB: db, Auth: svc, Static: static, Log: log,
 		Terminal:       terminal.NewManager(time.Hour, log),
 		Snippets:       &terminal.Snippets{DB: db, Now: c.now},
+		Stream:         testHub(log),
 		SessionRecheck: 50 * time.Millisecond,
 	})
 	return testServer{h: h, db: db, clock: c, auth: svc}

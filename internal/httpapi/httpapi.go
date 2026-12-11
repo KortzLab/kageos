@@ -17,6 +17,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/kageos/kageos/internal/auth"
+	"github.com/kageos/kageos/internal/stream"
 	"github.com/kageos/kageos/internal/terminal"
 )
 
@@ -36,6 +37,7 @@ type Options struct {
 	Auth     *auth.Service
 	Terminal *terminal.Manager
 	Snippets *terminal.Snippets
+	Stream   *stream.Hub
 	Static   fs.FS // the built frontend
 	Log      *slog.Logger
 	// SessionRecheck is how often open terminals re-validate the panel
@@ -76,6 +78,9 @@ func New(o Options) http.Handler {
 	mux.HandleFunc("GET /api/terminal/sessions", a.requireSession(a.listTerminals))
 	mux.HandleFunc("DELETE /api/terminal/sessions/{id}", a.requireSession(a.closeTerminal))
 	mux.HandleFunc("GET /api/terminal/sessions/{id}/attach", a.requireSession(a.attachTerminal))
+	mux.HandleFunc("GET /api/stream", a.requireSession(a.streamUpdates))
+	mux.HandleFunc("POST /api/processes/{pid}/signal", a.requireSession(a.signalProcess))
+	mux.HandleFunc("POST /api/processes/{pid}/nice", a.requireSession(a.reniceProcess))
 	mux.HandleFunc("GET /api/terminal/snippets", a.requireSession(a.listSnippets))
 	mux.HandleFunc("POST /api/terminal/snippets", a.requireSession(a.addSnippet))
 	mux.HandleFunc("DELETE /api/terminal/snippets/{id}", a.requireSession(a.deleteSnippet))

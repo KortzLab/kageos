@@ -9,23 +9,23 @@ import (
 
 // Process is one entry of the process list.
 type Process struct {
-	PID     int
-	PPID    int
-	UID     int
-	User    string
-	Name    string
-	Command string
+	PID     int    `json:"pid"`
+	PPID    int    `json:"ppid"`
+	UID     int    `json:"uid"`
+	User    string `json:"user"`
+	Name    string `json:"name"`
+	Command string `json:"command"`
 	// State is the one-letter state from /proc, such as R, S or Z.
-	State string
+	State string `json:"state"`
 	// CPU is the share of one core used since the previous list, in
 	// percent; a busy multi-threaded process can exceed 100.
-	CPU float64
+	CPU float64 `json:"cpu"`
 	// RSS is resident memory in bytes, and Memory that as a percentage of
 	// physical memory.
-	RSS     uint64
-	Memory  float64
-	Nice    int
-	Started time.Time
+	RSS     uint64    `json:"rss"`
+	Memory  float64   `json:"memory"`
+	Nice    int       `json:"nice"`
+	Started time.Time `json:"started"`
 }
 
 var (

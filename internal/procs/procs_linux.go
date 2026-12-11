@@ -21,6 +21,9 @@ import (
 // Linux architecture KageOS supports.
 const clockTicks = 100
 
+// maxCommand bounds the command line kept per process, in bytes.
+const maxCommand = 1024
+
 // Lister reads the process list from /proc. CPU usage is measured between
 // two calls, so one Lister should be kept and called repeatedly.
 type Lister struct {
@@ -109,6 +112,11 @@ func (l *Lister) read(pid int, boot time.Time) (Process, uint64, error) {
 	p.UID = uids[0]
 	if cmdline, err := os.ReadFile(filepath.Join(dir, "cmdline")); err == nil && len(cmdline) > 0 { //nolint:gosec // integer PID under /proc
 		p.Command = strings.TrimSpace(string(bytes.ReplaceAll(cmdline, []byte{0}, []byte{' '})))
+		// Some programs pack megabytes into their arguments; the list only
+		// needs enough to recognise them.
+		if len(p.Command) > maxCommand {
+			p.Command = strings.ToValidUTF8(p.Command[:maxCommand], "")
+		}
 	} else {
 		// Kernel threads have no command line; ps shows them bracketed.
 		p.Command = "[" + p.Name + "]"
