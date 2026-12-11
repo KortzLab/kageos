@@ -99,6 +99,8 @@ function WindowedDesktop({ username }: { username: string }) {
     }
   }
 
+  // No dependency list: the listener is replaced after every render, so it
+  // always acts on the current windows and focus.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const action = shortcutFor(event);

@@ -1,4 +1,5 @@
 .settings {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
@@ -67,18 +68,24 @@
 
 .table td {
   height: 28px;
+  overflow: hidden;
   border-bottom: 1px solid var(--border);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table th,
+.table td {
+  padding-right: var(--space-3);
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 0;
 }
 
 .table tbody tr:hover {
   background: var(--surface-raised);
-}
-
-.agent {
-  overflow: hidden;
-  padding-right: var(--space-3);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .action {
@@ -125,4 +132,12 @@
 
 .choice input {
   accent-color: var(--accent);
+}
+
+/* Too narrow for the user agent to be useful: show address and activity only. */
+@container (max-width: 480px) {
+  .table th:first-child,
+  .agent {
+    display: none;
+  }
 }
