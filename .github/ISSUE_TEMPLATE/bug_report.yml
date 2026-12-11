@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in KageOS does not work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the file manager
+        2. Upload a 2 GB file
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: KageOS version
+      description: Output of `kage version`.
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: Distribution and version
+      placeholder: Debian 12
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      placeholder: Firefox 147
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant output of `journalctl -u kaged`. Remove hostnames, IP addresses and secrets first.
+      render: text
