@@ -1,0 +1,191 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/kageos/kageos/internal/auth"
+)
+
+// sessionCookie carries the session token. The __Host- prefix makes the
+// browser refuse it unless it is Secure, host-only and scoped to "/".
+const sessionCookie = "__Host-kageos_session"
+
+func setSessionCookie(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Value:    token,
+		Path:     "/",
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	})
+}
+
+func clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
+		Path:     "/",
+		MaxAge:   -1,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	})
+}
+
+func client(r *http.Request) auth.Client {
+	return auth.Client{IP: clientIP(r), UserAgent: r.UserAgent()}
+}
+
+type accountResponse struct {
+	Username  string `json:"username"`
+	LinuxUser string `json:"linux_user"`
+	Role      string `json:"role"`
+}
+
+func (a *api) setupStatus(w http.ResponseWriter, r *http.Request) {
+	done, err := a.Auth.SetupComplete(r.Context())
+	if err != nil {
+		a.writeServiceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"complete": done})
+}
+
+func (a *api) setupStart(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if decodeJSON(w, r, &req) != nil {
+		return
+	}
+	enrolment, err := a.Auth.StartSetup(r.Context(), req.Token)
+	if err != nil {
+		a.writeServiceError(w, r, err)
+		return
+	}
+	type linuxUser struct {
+		Name string `json:"name"`
+		UID  int    `json:"uid"`
+		Home string `json:"home"`
+	}
+	users := make([]linuxUser, 0, len(enrolment.LinuxUsers))
+	for _, u := range enrolment.LinuxUsers {
+		users = append(users, linuxUser{Name: u.Name, UID: u.UID, Home: u.Home})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"totp_secret": enrolment.TOTPSecret,
+		"totp_url":    enrolment.TOTPURL,
+		"linux_users": users,
+	})
+}
+
+func (a *api) setupComplete(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token     string `json:"token"`
+		Username  string `json:"username"`
+		Password  string `json:"password"`
+		LinuxUser string `json:"linux_user"`
+		Code      string `json:"code"`
+	}
+	if decodeJSON(w, r, &req) != nil {
+		return
+	}
+	token, codes, err := a.Auth.CompleteSetup(r.Context(), auth.SetupInput(req), client(r))
+	if err != nil {
+		a.writeServiceError(w, r, err)
+		return
+	}
+	setSessionCookie(w, token)
+	writeJSON(w, http.StatusOK, map[string][]string{"recovery_codes": codes})
+}
+
+func (a *api) login(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	if decodeJSON(w, r, &req) != nil {
+		return
+	}
+	token, err := a.Auth.Login(r.Context(), auth.Credentials(req), client(r))
+	if err != nil {
+		a.writeServiceError(w, r, err)
+		return
+	}
+	setSessionCookie(w, token)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		if err := a.Auth.Logout(r.Context(), c.Value); err != nil {
+			a.writeServiceError(w, r, err)
+			return
+		}
+	}
+	clearSessionCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// requireSession runs next only for a request with a valid session.
+func (a *api) requireSession(next func(http.ResponseWriter, *http.Request, auth.Session)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(sessionCookie)
+		if err != nil {
+			a.writeServiceError(w, r, auth.ErrNoSession)
+			return
+		}
+		sess, err := a.Auth.Authenticate(r.Context(), c.Value)
+		if err != nil {
+			if errors.Is(err, auth.ErrNoSession) {
+				clearSessionCookie(w)
+			}
+			a.writeServiceError(w, r, err)
+			return
+		}
+		next(w, r, sess)
+	}
+}
+
+func (a *api) session(w http.ResponseWriter, _ *http.Request, sess auth.Session) {
+	writeJSON(w, http.StatusOK, accountResponse{Username: sess.Username, LinuxUser: sess.LinuxUser, Role: sess.Role})
+}
+
+func (a *api) sessions(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	list, err := a.Auth.Sessions(r.Context(), sess.AccountID)
+	if err != nil {
+		a.writeServiceError(w, r, err)
+		return
+	}
+	type sessionResponse struct {
+		ID         string    `json:"id"`
+		CreatedAt  time.Time `json:"created_at"`
+		LastSeenAt time.Time `json:"last_seen_at"`
+		IP         string    `json:"ip"`
+		UserAgent  string    `json:"user_agent"`
+		Current    bool      `json:"current"`
+	}
+	out := make([]sessionResponse, 0, len(list))
+	for _, s := range list {
+		out = append(out, sessionResponse{
+			ID: s.ID, CreatedAt: s.CreatedAt.UTC(), LastSeenAt: s.LastSeenAt.UTC(),
+			IP: s.IP, UserAgent: s.UserAgent, Current: s.ID == sess.ID,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (a *api) revokeSession(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	if err := a.Auth.RevokeSession(r.Context(), sess.AccountID, r.PathValue("id")); err != nil {
+		if errors.Is(err, auth.ErrNoSession) {
+			writeError(w, http.StatusNotFound, "not_found", "No such session.")
+			return
+		}
+		a.writeServiceError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

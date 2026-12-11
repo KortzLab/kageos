@@ -11,8 +11,12 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/fstest"
+	"time"
 
+	"github.com/kageos/kageos/internal/auth"
+	"github.com/kageos/kageos/internal/secrets"
 	"github.com/kageos/kageos/internal/store"
+	"github.com/kageos/kageos/internal/sysusers"
 )
 
 var static = fstest.MapFS{
@@ -21,14 +25,49 @@ var static = fstest.MapFS{
 	"assets/index-abc12.js": {Data: []byte("console.log(1)")},
 }
 
+type clock struct{ t time.Time }
+
+func (c *clock) now() time.Time { return c.t }
+
+type testServer struct {
+	h     http.Handler
+	db    *sql.DB
+	clock *clock
+	auth  *auth.Service
+}
+
 func newTestHandler(t *testing.T) (http.Handler, *sql.DB) {
+	srv := newTestServer(t)
+	return srv.h, srv.db
+}
+
+func newTestServer(t *testing.T) testServer {
 	t.Helper()
-	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "kageos.db"))
+	dir := t.TempDir()
+	db, err := store.Open(context.Background(), filepath.Join(dir, "kageos.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return New(db, static, slog.New(slog.DiscardHandler)), db
+	if err := store.Migrate(context.Background(), db, store.Schema); err != nil {
+		t.Fatal(err)
+	}
+	box, err := secrets.Load(filepath.Join(dir, "secret.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{t: time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)}
+	log := slog.New(slog.DiscardHandler)
+	svc := auth.New(auth.Options{
+		DB: db, Box: box, Log: log,
+		IdleTimeout: 2 * time.Hour, AbsoluteTimeout: 24 * time.Hour,
+		Hostname: "vps-1",
+		LinuxUsers: func() ([]sysusers.User, error) {
+			return []sysusers.User{{Name: "root", Home: "/root"}, {Name: "alice", UID: 1000, Home: "/home/alice"}}, nil
+		},
+		Now: c.now,
+	})
+	return testServer{h: New(Options{DB: db, Auth: svc, Static: static, Log: log}), db: db, clock: c, auth: svc}
 }
 
 func do(h http.Handler, method, target string) *httptest.ResponseRecorder {

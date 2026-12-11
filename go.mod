@@ -9,6 +9,7 @@ require (
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/pquerna/otp v1.5.0
 	golang.org/x/crypto v0.61.0
+	golang.org/x/time v0.16.0
 	modernc.org/sqlite v1.64.0
 )
 

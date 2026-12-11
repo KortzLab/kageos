@@ -16,10 +16,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kageos/kageos/internal/auth"
 	"github.com/kageos/kageos/internal/certs"
 	"github.com/kageos/kageos/internal/config"
 	"github.com/kageos/kageos/internal/httpapi"
+	"github.com/kageos/kageos/internal/secrets"
 	"github.com/kageos/kageos/internal/store"
+	"github.com/kageos/kageos/internal/sysusers"
 	"github.com/kageos/kageos/internal/version"
 	"github.com/kageos/kageos/web"
 )
@@ -63,6 +66,26 @@ func run(configPath string) error {
 			log.Error("close database", "err", err)
 		}
 	}()
+	if err := store.Migrate(ctx, db, store.Schema); err != nil {
+		return fmt.Errorf("migrate database: %w", err)
+	}
+	box, err := secrets.Load(filepath.Join(cfg.DataDir, "secret.key"))
+	if err != nil {
+		return err
+	}
+	hostname, err := os.Hostname()
+	if err != nil {
+		return err
+	}
+	authSvc := auth.New(auth.Options{
+		DB:              db,
+		Box:             box,
+		Log:             log,
+		IdleTimeout:     cfg.Session.IdleTimeout.Duration,
+		AbsoluteTimeout: cfg.Session.AbsoluteTimeout.Duration,
+		Hostname:        hostname,
+		LinuxUsers:      sysusers.Mappable,
+	})
 
 	cert, err := loadCertificate(cfg)
 	if err != nil {
@@ -74,7 +97,7 @@ func run(configPath string) error {
 	}
 
 	srv := &http.Server{
-		Handler: httpapi.New(db, static, log),
+		Handler: httpapi.New(httpapi.Options{DB: db, Auth: authSvc, Static: static, Log: log}),
 		TLSConfig: &tls.Config{
 			MinVersion:   tls.VersionTLS12,
 			Certificates: []tls.Certificate{cert},
@@ -90,6 +113,11 @@ func run(configPath string) error {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.ServeTLS(ln, "", "") }()
 	log.Info("kaged started", "addr", ln.Addr().String(), "version", version.Get().Version)
+
+	if err := announceSetup(ctx, authSvc, log, hostname, ln.Addr()); err != nil {
+		return err
+	}
+	go pruneSessions(ctx, authSvc, log)
 
 	select {
 	case err := <-serveErr:
@@ -107,6 +135,40 @@ func run(configPath string) error {
 		return err
 	}
 	return nil
+}
+
+// announceSetup prints the one-time setup link while no account exists. The
+// token sits in the URL fragment, which browsers never send to the server,
+// so it cannot end up in request logs or Referer headers.
+func announceSetup(ctx context.Context, svc *auth.Service, log *slog.Logger, hostname string, addr net.Addr) error {
+	token, err := svc.PrepareSetup(ctx)
+	if err != nil || token == "" {
+		return err
+	}
+	_, port, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return err
+	}
+	url := "https://" + net.JoinHostPort(hostname, port) + "/setup#" + token
+	log.Warn("setup required: open the link to create the first account; it works once and expires in 24 hours", "url", url)
+	return nil
+}
+
+func pruneSessions(ctx context.Context, svc *auth.Service, log *slog.Logger) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if n, err := svc.PruneSessions(ctx); err != nil {
+				log.Error("prune sessions", "err", err)
+			} else if n > 0 {
+				log.Debug("pruned expired sessions", "count", n)
+			}
+		}
+	}
 }
 
 func newLogger(cfg config.Log) *slog.Logger {

@@ -5,10 +5,17 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"time"
+
+	"golang.org/x/time/rate"
+
+	"github.com/kageos/kageos/internal/auth"
 )
 
 // contentSecurityPolicy allows only same-origin resources, no inline scripts
@@ -16,30 +23,64 @@ import (
 const contentSecurityPolicy = "default-src 'self'; base-uri 'none'; object-src 'none'; " +
 	"frame-ancestors 'none'; form-action 'self'"
 
-type api struct {
-	db  *sql.DB
-	log *slog.Logger
+// maxBodyBytes bounds every JSON request body.
+const maxBodyBytes = 64 << 10
+
+// Options holds what the handlers need.
+type Options struct {
+	DB     *sql.DB
+	Auth   *auth.Service
+	Static fs.FS // the built frontend
+	Log    *slog.Logger
 }
 
-// New returns the handler for every request kaged serves. static holds the
-// built frontend.
-func New(db *sql.DB, static fs.FS, log *slog.Logger) http.Handler {
-	a := &api{db: db, log: log}
+type api struct {
+	Options
+	// signInLimit throttles every endpoint that checks a secret: setup tokens,
+	// passwords and codes.
+	signInLimit *ipLimiter
+}
+
+// New returns the handler for every request kaged serves.
+func New(o Options) http.Handler {
+	a := &api{
+		Options: o,
+		// 5 attempts a minute, with a burst of 10 for typing mistakes.
+		signInLimit: newIPLimiter(rate.Every(12*time.Second), 10),
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", a.health)
+
+	mux.HandleFunc("GET /api/setup", a.setupStatus)
+	mux.Handle("POST /api/setup/start", a.signInLimit.wrap(http.HandlerFunc(a.setupStart)))
+	mux.Handle("POST /api/setup/complete", a.signInLimit.wrap(http.HandlerFunc(a.setupComplete)))
+
+	mux.Handle("POST /api/auth/login", a.signInLimit.wrap(http.HandlerFunc(a.login)))
+	mux.HandleFunc("POST /api/auth/logout", a.logout)
+	mux.HandleFunc("GET /api/auth/session", a.requireSession(a.session))
+	mux.HandleFunc("GET /api/auth/sessions", a.requireSession(a.sessions))
+	mux.HandleFunc("DELETE /api/auth/sessions/{id}", a.requireSession(a.revokeSession))
+
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
-		writeError(w, http.StatusNotFound, "not_found", "no such endpoint")
+		writeError(w, http.StatusNotFound, "not_found", "No such endpoint.")
 	})
-	mux.Handle("/", frontend(static))
-	return securityHeaders(mux)
+	mux.Handle("/", frontend(o.Static))
+
+	// Rejects state-changing requests from other origins, using the
+	// Sec-Fetch-Site and Origin headers every current browser sends.
+	csrf := http.NewCrossOriginProtection()
+	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusForbidden, "cross_origin", "Cross-origin requests are not allowed.")
+	}))
+	return securityHeaders(csrf.Handler(mux))
 }
 
 func (a *api) health(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
-	if err := a.db.PingContext(ctx); err != nil {
-		a.log.Error("health check failed", "err", err)
-		writeError(w, http.StatusServiceUnavailable, "unavailable", "database is not reachable")
+	if err := a.DB.PingContext(ctx); err != nil {
+		a.Log.Error("health check failed", "err", err)
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "The database is not reachable.")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -56,6 +97,25 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// errBadRequest has already been answered; the handler only has to return.
+var errBadRequest = errors.New("bad request")
+
+// decodeJSON reads a JSON request body into v. Requiring the JSON content
+// type means a plain HTML form can never reach a state-changing endpoint.
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Send the request body as application/json.")
+		return errBadRequest
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", fmt.Sprintf("The request body is not valid: %v.", err))
+		return errBadRequest
+	}
+	return nil
+}
+
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -65,12 +125,40 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
+type errorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	// Field names the form field at fault, for validation errors.
+	Field string `json:"field,omitempty"`
+}
+
 // writeError sends the error shape every API endpoint uses:
 // {"error": {"code": "...", "message": "..."}}.
 func writeError(w http.ResponseWriter, status int, code, message string) {
-	type detail struct {
-		Code    string `json:"code"`
-		Message string `json:"message"`
+	writeJSON(w, status, map[string]errorDetail{"error": {Code: code, Message: message}})
+}
+
+// writeServiceError maps errors from the service layer to responses, and
+// logs the ones the client cannot act on.
+func (a *api) writeServiceError(w http.ResponseWriter, r *http.Request, err error) {
+	var verr *auth.ValidationError
+	switch {
+	case errors.As(err, &verr):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]errorDetail{
+			"error": {Code: "invalid_input", Message: verr.Message, Field: verr.Field},
+		})
+	case errors.Is(err, auth.ErrInvalidCredentials):
+		writeError(w, http.StatusUnauthorized, "invalid_credentials",
+			"The username, password or code is not correct. After repeated failures, sign-in is paused for a while.")
+	case errors.Is(err, auth.ErrNoSession):
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "Sign in to continue.")
+	case errors.Is(err, auth.ErrSetupToken):
+		writeError(w, http.StatusForbidden, "invalid_setup_token",
+			"This setup link is invalid or has expired. Restart kaged to print a new one.")
+	case errors.Is(err, auth.ErrSetupComplete):
+		writeError(w, http.StatusConflict, "setup_complete", "Setup is already complete. Sign in instead.")
+	default:
+		a.Log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal", "The server could not complete the request. The kaged log has details.")
 	}
-	writeJSON(w, status, map[string]detail{"error": {Code: code, Message: message}})
 }
