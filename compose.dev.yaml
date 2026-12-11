@@ -35,6 +35,19 @@ services:
       - 127.0.0.1:7443:7443
     profiles: [daemon]
 
+  # End-to-end tests in a browser, against bin/kaged built by `check`.
+  e2e:
+    image: mcr.microsoft.com/playwright:v1.66.0-noble
+    working_dir: /src/web
+    volumes:
+      - .:/src
+      - npm-cache:/root/.npm
+      - web-modules:/src/web/node_modules
+    environment:
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
+    command: sh -c "npm ci --no-fund --no-audit && npx playwright test"
+    profiles: [e2e]
+
 volumes:
   go-mod:
   cache:

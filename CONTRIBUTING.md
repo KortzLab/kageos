@@ -67,6 +67,21 @@ GOOS=linux go build ./...
 Linux-specific code lives in files ending in `_linux.go`. Do not add stub
 implementations for other operating systems.
 
+## End-to-end tests
+
+Playwright drives a real browser through first-run setup, the terminal, sign-out and
+sign-in, against the production build that `kaged` serves, with its real TLS and content
+security policy. It needs the binary that the checks build, so run them first:
+
+```sh
+docker compose -f compose.dev.yaml run --rm check
+docker compose -f compose.dev.yaml run --rm e2e
+```
+
+The tests start their own `kaged` with an empty data directory and read the one-time
+setup link from its log. On failure, a trace is kept in `web/test-results/`; open it with
+`npx playwright show-trace`.
+
 ## Running the daemon
 
 ```sh
@@ -99,6 +114,7 @@ component. Do not add colours, fonts or shadows that are not tokens.
 
 - Go: table-driven tests next to the code they cover, run with the race detector.
 - Frontend: Vitest, in `*.test.ts` or `*.test.tsx` files next to the code.
+- End to end: Playwright, in `web/e2e/*.e2e.ts`, for the paths a user cannot do without.
 
 Test behaviour that a user or another module depends on. A bug fix comes with a test
 that fails without the fix.
