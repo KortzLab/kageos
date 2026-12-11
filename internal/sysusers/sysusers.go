@@ -39,6 +39,11 @@ func Lookup(name string) (User, error) {
 	return User{}, fmt.Errorf("%w: %s", ErrNotFound, name)
 }
 
+// All returns every entry of /etc/passwd.
+func All() ([]User, error) {
+	return readPasswd()
+}
+
 // Mappable returns root and the regular users of this machine: UID 1000
 // or above, excluding nobody, with a login shell. Service accounts are left
 // out because nobody should run a terminal as them.

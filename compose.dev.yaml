@@ -2,6 +2,10 @@ name: kageos-dev
 
 x-dev: &dev
   build: dev
+  # kaged runs as root on a server, where root may renice any process.
+  # Docker drops that capability by default; give it back so the container
+  # behaves like the real thing.
+  cap_add: [SYS_NICE]
   volumes:
     - .:/src
     - go-mod:/go/pkg/mod
