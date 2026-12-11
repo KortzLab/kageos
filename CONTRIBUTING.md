@@ -50,7 +50,9 @@ never mixes with the packages installed on your host.
 
 `make build` builds the frontend and then both binaries.
 
-CI runs the same checks on every pull request.
+CI runs the same container on every pull request. The container runs as root, which
+some tests need: the terminal tests start shells as other users and skip themselves
+outside the container.
 
 `kaged` embeds the frontend from `web/dist`, so Go commands fail until it has been built
 once. Outside the container, build it, then check that Go code compiles for Linux:
