@@ -26,10 +26,11 @@ type Config struct {
 	// Listen is the TCP address the HTTPS server binds to.
 	Listen string `toml:"listen"`
 	// DataDir holds the database, the generated certificate and other state.
-	DataDir string  `toml:"data_dir"`
-	Log     Log     `toml:"log"`
-	TLS     TLS     `toml:"tls"`
-	Session Session `toml:"session"`
+	DataDir  string   `toml:"data_dir"`
+	Log      Log      `toml:"log"`
+	TLS      TLS      `toml:"tls"`
+	Session  Session  `toml:"session"`
+	Terminal Terminal `toml:"terminal"`
 }
 
 // Log configures structured logging.
@@ -52,6 +53,13 @@ type Session struct {
 	IdleTimeout Duration `toml:"idle_timeout"`
 	// AbsoluteTimeout ends a session this long after sign-in, however active.
 	AbsoluteTimeout Duration `toml:"absolute_timeout"`
+}
+
+// Terminal configures terminal sessions.
+type Terminal struct {
+	// IdleTimeout ends a terminal session after this long with no browser
+	// attached.
+	IdleTimeout Duration `toml:"idle_timeout"`
 }
 
 // Duration is a time.Duration written as a string such as "2h" or "90m".
@@ -79,6 +87,7 @@ func Default() Config {
 			IdleTimeout:     Duration{2 * time.Hour},
 			AbsoluteTimeout: Duration{24 * time.Hour},
 		},
+		Terminal: Terminal{IdleTimeout: Duration{24 * time.Hour}},
 	}
 }
 
@@ -144,6 +153,7 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 		{"KAGEOS_LOG_LEVEL", &cfg.Log.Level},
 		{"KAGEOS_SESSION_IDLE_TIMEOUT", &cfg.Session.IdleTimeout},
 		{"KAGEOS_SESSION_ABSOLUTE_TIMEOUT", &cfg.Session.AbsoluteTimeout},
+		{"KAGEOS_TERMINAL_IDLE_TIMEOUT", &cfg.Terminal.IdleTimeout},
 	}
 	for _, t := range texts {
 		if v := getenv(t.name); v != "" {
@@ -177,6 +187,9 @@ func (c Config) validate() error {
 	}
 	if c.Session.AbsoluteTimeout.Duration < c.Session.IdleTimeout.Duration {
 		return errors.New("session.absolute_timeout must not be shorter than session.idle_timeout")
+	}
+	if c.Terminal.IdleTimeout.Duration < time.Minute {
+		return errors.New("terminal.idle_timeout must be at least 1m")
 	}
 	return nil
 }

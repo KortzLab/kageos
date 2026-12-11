@@ -38,6 +38,9 @@ key_file = "/etc/kageos/key.pem"
 [session]
 idle_timeout = "30m"
 absolute_timeout = "12h"
+
+[terminal]
+idle_timeout = "4h"
 `,
 			want: func(c *Config) {
 				c.Listen = "127.0.0.1:8443"
@@ -45,6 +48,7 @@ absolute_timeout = "12h"
 				c.Log = Log{Level: slog.LevelDebug, Format: "text"}
 				c.TLS = TLS{CertFile: "/etc/kageos/cert.pem", KeyFile: "/etc/kageos/key.pem"}
 				c.Session = Session{IdleTimeout: Duration{30 * time.Minute}, AbsoluteTimeout: Duration{12 * time.Hour}}
+				c.Terminal = Terminal{IdleTimeout: Duration{4 * time.Hour}}
 			},
 		},
 		{
@@ -123,6 +127,11 @@ absolute_timeout = "12h"
 			name:    "absolute shorter than idle",
 			env:     map[string]string{"KAGEOS_SESSION_ABSOLUTE_TIMEOUT": "1h"},
 			wantErr: "must not be shorter",
+		},
+		{
+			name:    "terminal idle timeout too short",
+			env:     map[string]string{"KAGEOS_TERMINAL_IDLE_TIMEOUT": "10s"},
+			wantErr: "terminal.idle_timeout must be at least 1m",
 		},
 		{
 			name:    "certificate without key",

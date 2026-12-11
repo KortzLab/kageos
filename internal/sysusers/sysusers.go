@@ -4,6 +4,7 @@ package sysusers
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -21,10 +22,35 @@ type User struct {
 	Shell string
 }
 
+// ErrNotFound means no user of that name exists in /etc/passwd.
+var ErrNotFound = errors.New("no such user")
+
+// Lookup returns the /etc/passwd entry of the named user.
+func Lookup(name string) (User, error) {
+	users, err := readPasswd()
+	if err != nil {
+		return User{}, err
+	}
+	for _, u := range users {
+		if u.Name == name {
+			return u, nil
+		}
+	}
+	return User{}, fmt.Errorf("%w: %s", ErrNotFound, name)
+}
+
 // Mappable returns root and the regular users of this machine: UID 1000
 // or above, excluding nobody, with a login shell. Service accounts are left
 // out because nobody should run a terminal as them.
 func Mappable() ([]User, error) {
+	users, err := readPasswd()
+	if err != nil {
+		return nil, err
+	}
+	return mappable(users), nil
+}
+
+func readPasswd() ([]User, error) {
 	f, err := os.Open("/etc/passwd")
 	if err != nil {
 		return nil, err
@@ -34,7 +60,7 @@ func Mappable() ([]User, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read /etc/passwd: %w", err)
 	}
-	return mappable(users), nil
+	return users, nil
 }
 
 func parse(r io.Reader) ([]User, error) {
