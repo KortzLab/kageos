@@ -34,6 +34,9 @@ func TestCollect(t *testing.T) {
 	foundRoot := false
 	for _, d := range m.Disks {
 		foundRoot = foundRoot || d.Mount == "/"
+		if d.Mount == "/etc/hostname" {
+			t.Errorf("a file mounted into place is listed as a filesystem: %+v", d)
+		}
 	}
 	if !foundRoot {
 		t.Errorf("Disks = %+v, want the root filesystem", m.Disks)

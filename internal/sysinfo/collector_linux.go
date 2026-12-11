@@ -147,7 +147,7 @@ func filesystems(ctx context.Context) []Disk {
 	var out []Disk
 	for _, p := range parts {
 		local := strings.HasPrefix(p.Device, "/dev/") && !skippedFilesystems[p.Fstype]
-		if (!local && p.Mountpoint != "/") || seen[p.Device] {
+		if (!local && p.Mountpoint != "/") || seen[p.Device] || !isDir(p.Mountpoint) {
 			continue
 		}
 		u, err := disk.UsageWithContext(ctx, p.Mountpoint)
@@ -160,6 +160,13 @@ func filesystems(ctx context.Context) []Disk {
 	}
 	slices.SortFunc(out, func(a, b Disk) int { return strings.Compare(a.Mount, b.Mount) })
 	return out
+}
+
+// isDir rules out single files mounted into place, as container runtimes
+// do for /etc/hosts and /etc/hostname.
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 func temperatures(ctx context.Context) []Temperature {
