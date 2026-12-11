@@ -1,0 +1,227 @@
+.monitor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  container-type: inline-size;
+}
+
+.note {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--text-muted);
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.tile {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-menu);
+}
+
+.tile dt {
+  color: var(--text-muted);
+  font-size: var(--text-11);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tile dd {
+  overflow: hidden;
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-14);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-menu);
+}
+
+.panelHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.panelHeader h3,
+.heading {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-11);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.value {
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.legend {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.legend span::before {
+  display: inline-block;
+  width: 8px;
+  height: 2px;
+  margin-right: var(--space-1);
+  vertical-align: middle;
+  content: '';
+}
+
+.legend [data-series='1']::before {
+  background: var(--chart-1);
+}
+
+.legend [data-series='2']::before {
+  background: var(--chart-2);
+}
+
+.cores {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cores li {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  height: 100%;
+  background: var(--surface-raised);
+}
+
+.coreBar {
+  width: 100%;
+  background: var(--chart-1);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-13);
+}
+
+.table th {
+  height: 28px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  font-weight: 500;
+  text-align: left;
+}
+
+.table td {
+  height: 28px;
+  border-bottom: 1px solid var(--border);
+}
+
+.table th,
+.table td {
+  padding-right: var(--space-3);
+}
+
+.table [data-numeric] {
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+}
+
+.usage {
+  display: inline-block;
+  width: 80px;
+  height: 6px;
+  margin-right: var(--space-2);
+  vertical-align: middle;
+  background: var(--surface-raised);
+}
+
+.usage span {
+  display: block;
+  height: 100%;
+  background: var(--chart-1);
+}
+
+.usage[data-level='warning'] span {
+  background: var(--warning);
+}
+
+.usage[data-level='danger'] span {
+  background: var(--danger);
+}
+
+.usageText {
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.temperatures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.temperatures div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.temperatures dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+}
+
+@container (max-width: 640px) {
+  .summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

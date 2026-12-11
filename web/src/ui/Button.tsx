@@ -1,9 +1,11 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 
 import styles from './Button.module.css';
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'ghost';
+  /** 'danger' fills red, which the design system keeps for confirmation dialogs. */
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  ref?: Ref<HTMLButtonElement>;
 };
 
 export function Button({ variant = 'secondary', type = 'button', className, ...props }: Props) {

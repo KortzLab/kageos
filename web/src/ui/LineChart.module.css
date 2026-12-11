@@ -1,0 +1,32 @@
+.chart {
+  display: block;
+  width: 100%;
+}
+
+.grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.line {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.line[data-series='1'] {
+  stroke: var(--chart-1);
+}
+
+.line[data-series='2'] {
+  stroke: var(--chart-2);
+}
+
+.line[data-series='3'] {
+  stroke: var(--chart-3);
+}
+
+.fill {
+  fill: var(--chart-1);
+  fill-opacity: 0.12;
+}

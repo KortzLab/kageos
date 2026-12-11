@@ -54,6 +54,26 @@ test('set up, use the terminal, sign out and sign in again', async ({ page }) =>
     await expect(output).toContainText('ubuntu 42');
   });
 
+  await test.step('end a process from the task manager', async () => {
+    await terminal.locator('.xterm').click();
+    await page.keyboard.type('sleep 1234 &\n');
+    await page.getByRole('list', { name: 'Apps' }).getByRole('button', { name: 'Task manager' }).dblclick();
+    const tasks = page.getByRole('region', { name: 'Task manager' });
+    await tasks.getByLabel('Filter processes').fill('sleep 1234');
+    const row = tasks.getByRole('row').filter({ hasText: 'sleep 1234' });
+    // The list refreshes every two seconds.
+    await expect(row).toHaveCount(1, { timeout: 10_000 });
+    await expect(row).toContainText('ubuntu');
+
+    await row.click();
+    await tasks.getByRole('button', { name: 'End', exact: true }).click();
+    const dialog = tasks.getByRole('alertdialog');
+    await expect(dialog).toContainText(/End sleep \(PID \d+\)\?/);
+    await dialog.getByRole('button', { name: 'End' }).click();
+    await expect(row).toHaveCount(0, { timeout: 10_000 });
+    await tasks.getByRole('button', { name: 'Close' }).click();
+  });
+
   await test.step('the session survives a reload', async () => {
     await page.reload();
     await expect(output).toContainText('ubuntu 42');

@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 
+import { StreamProvider, type Stream } from '../lib/stream';
 import { ThemeProvider } from '../lib/ThemeProvider';
 
 /** Renders with a fresh query client that does not retry, as each test needs. */
@@ -49,4 +50,25 @@ export function stubMatchMedia(matches: boolean) {
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   }));
+}
+
+/** A stream the test pushes updates into by hand. */
+export function fakeStream() {
+  const listeners = new Map<string, (data: unknown) => void>();
+  const stream: Stream = {
+    subscribe(topic, listener) {
+      listeners.set(topic, listener);
+      return () => listeners.delete(topic);
+    },
+  };
+  return {
+    push(topic: string, data: unknown) {
+      act(() => {
+        listeners.get(topic)?.(data);
+      });
+    },
+    render(ui: ReactNode) {
+      return renderWithQuery(<StreamProvider value={stream}>{ui}</StreamProvider>);
+    },
+  };
 }

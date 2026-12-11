@@ -62,3 +62,8 @@
 .ghost:hover:not(:disabled) {
   color: var(--text);
 }
+
+.danger {
+  background: var(--danger);
+  color: var(--on-accent);
+}

@@ -25,6 +25,13 @@
   --danger: #e5534b;
   --shadow-window: 0 8px 24px rgb(0 0 0 / 0.35);
 
+  /* Chart series, in this order. */
+  --chart-1: #7c5cff;
+  --chart-2: #4fb8c9;
+  --chart-3: #e0a23a;
+  --chart-4: #3fb68b;
+  --chart-5: #e5534b;
+
   --font-ui: 'Space Grotesk', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --text-11: 11px;

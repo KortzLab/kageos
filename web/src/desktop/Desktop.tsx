@@ -1,8 +1,10 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useReducer, useState } from 'react';
 
 import { apps, appsById } from '../apps/registry';
 import { useSignOut } from '../auth/useSignOut';
 import { useMediaQuery } from '../lib/hooks';
+import { StreamProvider, useStreamClient } from '../lib/stream';
 import { useTheme } from '../lib/theme';
 import { Menu, type MenuEntry } from '../ui/Menu';
 import { CommandPalette } from './CommandPalette';
@@ -29,7 +31,18 @@ const knownApps = new Set(apps.map((app) => app.id));
 /** The signed-in workspace: windows on wide screens, one app at a time on narrow ones. */
 export function Desktop({ username }: { username: string }) {
   const mobile = useMediaQuery(MOBILE_QUERY);
-  return mobile ? <MobileLauncher /> : <WindowedDesktop username={username} />;
+  const queryClient = useQueryClient();
+  // When the server ends the stream because the session ended, checking
+  // the session again shows the sign-in screen.
+  const onSignedOut = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ['session'] });
+  }, [queryClient]);
+  const stream = useStreamClient(onSignedOut);
+  return (
+    <StreamProvider value={stream}>
+      {mobile ? <MobileLauncher /> : <WindowedDesktop username={username} />}
+    </StreamProvider>
+  );
 }
 
 function desktopBounds(): Bounds {
