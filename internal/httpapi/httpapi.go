@@ -33,6 +33,7 @@ type Options struct {
 	DB       *sql.DB
 	Auth     *auth.Service
 	Terminal *terminal.Manager
+	Snippets *terminal.Snippets
 	Static   fs.FS // the built frontend
 	Log      *slog.Logger
 	// SessionRecheck is how often open terminals re-validate the panel
@@ -73,6 +74,9 @@ func New(o Options) http.Handler {
 	mux.HandleFunc("GET /api/terminal/sessions", a.requireSession(a.listTerminals))
 	mux.HandleFunc("DELETE /api/terminal/sessions/{id}", a.requireSession(a.closeTerminal))
 	mux.HandleFunc("GET /api/terminal/sessions/{id}/attach", a.requireSession(a.attachTerminal))
+	mux.HandleFunc("GET /api/terminal/snippets", a.requireSession(a.listSnippets))
+	mux.HandleFunc("POST /api/terminal/snippets", a.requireSession(a.addSnippet))
+	mux.HandleFunc("DELETE /api/terminal/snippets/{id}", a.requireSession(a.deleteSnippet))
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such endpoint.")
@@ -151,15 +155,24 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, map[string]errorDetail{"error": {Code: code, Message: message}})
 }
 
+func writeInvalid(w http.ResponseWriter, field, message string) {
+	writeJSON(w, http.StatusUnprocessableEntity, map[string]errorDetail{
+		"error": {Code: "invalid_input", Message: message, Field: field},
+	})
+}
+
 // writeServiceError maps errors from the service layer to responses, and
 // logs the ones the client cannot act on.
 func (a *api) writeServiceError(w http.ResponseWriter, r *http.Request, err error) {
-	var verr *auth.ValidationError
+	var (
+		verr *auth.ValidationError
+		serr *terminal.SnippetError
+	)
 	switch {
 	case errors.As(err, &verr):
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]errorDetail{
-			"error": {Code: "invalid_input", Message: verr.Message, Field: verr.Field},
-		})
+		writeInvalid(w, verr.Field, verr.Message)
+	case errors.As(err, &serr):
+		writeInvalid(w, serr.Field, serr.Message)
 	case errors.Is(err, auth.ErrInvalidCredentials):
 		writeError(w, http.StatusUnauthorized, "invalid_credentials",
 			"The username, password or code is not correct. After repeated failures, sign-in is paused for a while.")

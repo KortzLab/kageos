@@ -105,7 +105,14 @@ func run(configPath string) error {
 	}
 
 	srv := &http.Server{
-		Handler: httpapi.New(httpapi.Options{DB: db, Auth: authSvc, Terminal: terminals, Static: static, Log: log}),
+		Handler: httpapi.New(httpapi.Options{
+			DB:       db,
+			Auth:     authSvc,
+			Terminal: terminals,
+			Snippets: &terminal.Snippets{DB: db, Now: time.Now},
+			Static:   static,
+			Log:      log,
+		}),
 		TLSConfig: &tls.Config{
 			MinVersion:   tls.VersionTLS12,
 			Certificates: []tls.Certificate{cert},

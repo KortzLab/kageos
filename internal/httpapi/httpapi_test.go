@@ -87,6 +87,7 @@ func newTestServer(t *testing.T) testServer {
 	h := New(Options{
 		DB: db, Auth: svc, Static: static, Log: log,
 		Terminal:       terminal.NewManager(time.Hour, log),
+		Snippets:       &terminal.Snippets{DB: db, Now: c.now},
 		SessionRecheck: 50 * time.Millisecond,
 	})
 	return testServer{h: h, db: db, clock: c, auth: svc}
