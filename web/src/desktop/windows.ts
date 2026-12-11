@@ -29,6 +29,11 @@ export interface AppWindow {
   rect: Rect;
   placement: Placement;
   minimized: boolean;
+  /**
+   * What the app inside wants restored with the window, such as the
+   * terminal's tabs. Opaque here; each app validates its own.
+   */
+  state?: unknown;
 }
 
 export interface WindowsState {
@@ -40,7 +45,7 @@ export interface WindowsState {
 }
 
 /** A window as saved for session restore. */
-export type SavedWindow = Pick<AppWindow, 'appId' | 'rect' | 'placement' | 'minimized'>;
+export type SavedWindow = Pick<AppWindow, 'appId' | 'rect' | 'placement' | 'minimized' | 'state'>;
 
 export type WindowAction =
   | { type: 'open'; appId: string; size: { width: number; height: number } }
@@ -53,6 +58,7 @@ export type WindowAction =
   | { type: 'move'; id: string; x: number; y: number }
   | { type: 'resize'; id: string; rect: Rect }
   | { type: 'setBounds'; bounds: Bounds }
+  | { type: 'setState'; id: string; state: unknown }
   | { type: 'restore'; windows: SavedWindow[] };
 
 export const MIN_WIDTH = 320;
@@ -256,6 +262,9 @@ export function windowsReducer(state: WindowsState, action: WindowAction): Windo
           rect: fitRect(action.rect, state.bounds),
         })),
       };
+
+    case 'setState':
+      return { ...state, windows: update(state, action.id, (w) => ({ ...w, state: action.state })) };
 
     case 'setBounds':
       return {

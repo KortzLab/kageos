@@ -12,7 +12,13 @@ export function layoutKey(username: string): string {
 
 /** Saves open windows, bottom to top, so they come back after a reload. */
 export function saveLayout(storage: Storage, key: string, windows: AppWindow[]): void {
-  const saved: SavedWindow[] = windows.map(({ appId, rect, placement, minimized }) => ({ appId, rect, placement, minimized }));
+  const saved: SavedWindow[] = windows.map(({ appId, rect, placement, minimized, state }) => ({
+    appId,
+    rect,
+    placement,
+    minimized,
+    state,
+  }));
   try {
     storage.setItem(key, JSON.stringify({ version: LAYOUT_VERSION, windows: saved }));
   } catch {
@@ -66,5 +72,6 @@ function toSavedWindow(item: unknown): SavedWindow | null {
   ) {
     return null;
   }
-  return { appId, placement, minimized, rect: { x, y, width, height } };
+  // The app's own state is passed through unchecked: the app validates it.
+  return { appId, placement, minimized, rect: { x, y, width, height }, ...('state' in item ? { state: item.state } : {}) };
 }

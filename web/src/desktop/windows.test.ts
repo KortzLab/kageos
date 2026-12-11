@@ -80,6 +80,17 @@ describe('windowsReducer', () => {
     expect(order).toEqual(['w1', 'w2', 'w3']);
   });
 
+  it('stores app state on the window, and restores it', () => {
+    const state = run(open(), { type: 'setState', id: 'w1', state: { tabs: 2 } });
+    expect(state.windows[0]?.state).toEqual({ tabs: 2 });
+
+    const restored = run({
+      type: 'restore',
+      windows: [{ appId: 'settings', rect: { x: 0, y: 0, width: 400, height: 300 }, placement: 'normal', minimized: false, state: 'saved' }],
+    });
+    expect(restored.windows[0]?.state).toBe('saved');
+  });
+
   it('maximises and restores the previous geometry', () => {
     const opened = run(open());
     const rect = opened.windows[0]?.rect;

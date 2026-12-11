@@ -166,7 +166,12 @@ export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSna
         </div>
       </div>
       <div className={styles.content}>
-        <app.Component />
+        <app.Component
+          state={win.state}
+          onStateChange={(state) => {
+            dispatch({ type: 'setState', id, state });
+          }}
+        />
       </div>
       {win.placement === 'normal' &&
         edges.map((edge) => (

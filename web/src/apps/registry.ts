@@ -3,13 +3,21 @@ import type { ComponentType } from 'react';
 
 import { Settings } from './settings/Settings';
 
+/** What every app component receives from the window it runs in. */
+export interface AppProps {
+  /** State the app saved earlier, as untrusted data: validate before use. */
+  state: unknown;
+  /** Saves state to be restored with the window after a reload. */
+  onStateChange: (state: unknown) => void;
+}
+
 export interface AppDefinition {
   id: string;
   title: string;
   icon: Icon;
   /** Size of a new window, before it is fitted to the desktop. */
   size: { width: number; height: number };
-  Component: ComponentType;
+  Component: ComponentType<AppProps>;
 }
 
 export const apps: readonly AppDefinition[] = [

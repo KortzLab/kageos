@@ -27,6 +27,12 @@ describe('layout', () => {
     ]);
   });
 
+  it('keeps app state as it was saved', () => {
+    const state = { tabs: [{ id: 't1' }] };
+    saveLayout(localStorage, key, [{ ...win, state }]);
+    expect(loadLayout(localStorage, key, known)[0]?.state).toEqual(state);
+  });
+
   it('keeps layouts of different users apart', () => {
     saveLayout(localStorage, key, [win]);
     expect(loadLayout(localStorage, layoutKey('other'), known)).toEqual([]);
