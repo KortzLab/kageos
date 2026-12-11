@@ -1,0 +1,137 @@
+// Package config loads the kaged configuration from a TOML file and
+// KAGEOS_* environment variables.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+)
+
+// DefaultPath is where the installer writes the configuration file.
+const DefaultPath = "/etc/kageos/kageos.toml"
+
+// Config is the daemon configuration.
+type Config struct {
+	// Listen is the TCP address the HTTPS server binds to.
+	Listen string `toml:"listen"`
+	// DataDir holds the database, the generated certificate and other state.
+	DataDir string `toml:"data_dir"`
+	Log     Log    `toml:"log"`
+	TLS     TLS    `toml:"tls"`
+}
+
+// Log configures structured logging.
+type Log struct {
+	Level slog.Level `toml:"level"`
+	// Format is "json" or "text".
+	Format string `toml:"format"`
+}
+
+// TLS names a certificate and key to serve. When both are empty, kaged
+// generates a self-signed certificate in the data directory.
+type TLS struct {
+	CertFile string `toml:"cert_file"`
+	KeyFile  string `toml:"key_file"`
+}
+
+// Default returns the configuration used when no file or variable says otherwise.
+func Default() Config {
+	return Config{
+		Listen:  "0.0.0.0:7443",
+		DataDir: "/var/lib/kageos",
+		Log:     Log{Level: slog.LevelInfo, Format: "json"},
+	}
+}
+
+// Load returns the defaults, overlaid with the file at path if it exists, then
+// with KAGEOS_* variables read through getenv, and validates the result.
+func Load(path string, getenv func(string) string) (Config, error) {
+	cfg := Default()
+
+	raw, err := os.ReadFile(path) //nolint:gosec // the operator chooses the config path
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return Config{}, fmt.Errorf("read config: %w", err)
+	default:
+		if err := decode(raw, &cfg); err != nil {
+			return Config{}, fmt.Errorf("config %s: %w", path, err)
+		}
+	}
+
+	if err := applyEnv(&cfg, getenv); err != nil {
+		return Config{}, err
+	}
+	if err := cfg.validate(); err != nil {
+		return Config{}, fmt.Errorf("invalid config: %w", err)
+	}
+	return cfg, nil
+}
+
+func decode(raw []byte, cfg *Config) error {
+	err := toml.NewDecoder(bytes.NewReader(raw)).DisallowUnknownFields().Decode(cfg)
+	var strict *toml.StrictMissingError
+	if errors.As(err, &strict) {
+		keys := make([]string, len(strict.Errors))
+		for i, e := range strict.Errors {
+			row, _ := e.Position()
+			keys[i] = fmt.Sprintf("%s (line %d)", strings.Join(e.Key(), "."), row)
+		}
+		return fmt.Errorf("unknown keys: %s", strings.Join(keys, ", "))
+	}
+	return err
+}
+
+func applyEnv(cfg *Config, getenv func(string) string) error {
+	strs := []struct {
+		name string
+		dst  *string
+	}{
+		{"KAGEOS_LISTEN", &cfg.Listen},
+		{"KAGEOS_DATA_DIR", &cfg.DataDir},
+		{"KAGEOS_LOG_FORMAT", &cfg.Log.Format},
+		{"KAGEOS_TLS_CERT_FILE", &cfg.TLS.CertFile},
+		{"KAGEOS_TLS_KEY_FILE", &cfg.TLS.KeyFile},
+	}
+	for _, s := range strs {
+		if v := getenv(s.name); v != "" {
+			*s.dst = v
+		}
+	}
+	if v := getenv("KAGEOS_LOG_LEVEL"); v != "" {
+		if err := cfg.Log.Level.UnmarshalText([]byte(v)); err != nil {
+			return fmt.Errorf("KAGEOS_LOG_LEVEL: %w", err)
+		}
+	}
+	return nil
+}
+
+func (c Config) validate() error {
+	_, port, err := net.SplitHostPort(c.Listen)
+	if err != nil {
+		return fmt.Errorf("listen %q: %w", c.Listen, err)
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return fmt.Errorf("listen %q: port must be between 1 and 65535", c.Listen)
+	}
+	if !filepath.IsAbs(c.DataDir) {
+		return fmt.Errorf("data_dir %q must be an absolute path", c.DataDir)
+	}
+	if c.Log.Format != "json" && c.Log.Format != "text" {
+		return fmt.Errorf("log.format %q must be json or text", c.Log.Format)
+	}
+	if (c.TLS.CertFile == "") != (c.TLS.KeyFile == "") {
+		return errors.New("tls.cert_file and tls.key_file must be set together")
+	}
+	return nil
+}
