@@ -23,6 +23,7 @@ import (
 	"github.com/kageos/kageos/internal/secrets"
 	"github.com/kageos/kageos/internal/store"
 	"github.com/kageos/kageos/internal/sysusers"
+	"github.com/kageos/kageos/internal/terminal"
 	"github.com/kageos/kageos/internal/version"
 	"github.com/kageos/kageos/web"
 )
@@ -87,6 +88,13 @@ func run(configPath string) error {
 		LinuxUsers:      sysusers.Mappable,
 	})
 
+	terminals := terminal.NewManager(cfg.Terminal.IdleTimeout.Duration, log)
+	terminalsDone := make(chan struct{})
+	go func() {
+		terminals.Run(ctx)
+		close(terminalsDone)
+	}()
+
 	cert, err := loadCertificate(cfg)
 	if err != nil {
 		return err
@@ -97,7 +105,7 @@ func run(configPath string) error {
 	}
 
 	srv := &http.Server{
-		Handler: httpapi.New(httpapi.Options{DB: db, Auth: authSvc, Static: static, Log: log}),
+		Handler: httpapi.New(httpapi.Options{DB: db, Auth: authSvc, Terminal: terminals, Static: static, Log: log}),
 		TLSConfig: &tls.Config{
 			MinVersion:   tls.VersionTLS12,
 			Certificates: []tls.Certificate{cert},
@@ -131,6 +139,8 @@ func run(configPath string) error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown: %w", err)
 	}
+	// Shutdown leaves WebSockets alone; they close as their shells exit.
+	<-terminalsDone
 	if err := <-serveErr; !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

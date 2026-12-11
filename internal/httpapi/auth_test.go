@@ -89,7 +89,7 @@ func runSetup(t *testing.T, s *session, token string, now time.Time) setupResult
 			Name string `json:"name"`
 		} `json:"linux_users"`
 	}](t, rec)
-	if len(start.LinuxUsers) != 2 || !strings.HasPrefix(start.URL, "otpauth://totp/") {
+	if len(start.LinuxUsers) < 2 || !strings.HasPrefix(start.URL, "otpauth://totp/") {
 		t.Fatalf("setup/start = %+v", start)
 	}
 

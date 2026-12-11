@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/kageos/kageos/internal/auth"
+	"github.com/kageos/kageos/internal/terminal"
 )
 
 // contentSecurityPolicy allows only same-origin resources, no inline scripts
@@ -28,17 +30,22 @@ const maxBodyBytes = 64 << 10
 
 // Options holds what the handlers need.
 type Options struct {
-	DB     *sql.DB
-	Auth   *auth.Service
-	Static fs.FS // the built frontend
-	Log    *slog.Logger
+	DB       *sql.DB
+	Auth     *auth.Service
+	Terminal *terminal.Manager
+	Static   fs.FS // the built frontend
+	Log      *slog.Logger
+	// SessionRecheck is how often open terminals re-validate the panel
+	// session behind them. Zero means once a minute.
+	SessionRecheck time.Duration
 }
 
 type api struct {
 	Options
 	// signInLimit throttles every endpoint that checks a secret: setup tokens,
 	// passwords and codes.
-	signInLimit *ipLimiter
+	signInLimit    *ipLimiter
+	sessionRecheck time.Duration
 }
 
 // New returns the handler for every request kaged serves.
@@ -46,7 +53,8 @@ func New(o Options) http.Handler {
 	a := &api{
 		Options: o,
 		// 5 attempts a minute, with a burst of 10 for typing mistakes.
-		signInLimit: newIPLimiter(rate.Every(12*time.Second), 10),
+		signInLimit:    newIPLimiter(rate.Every(12*time.Second), 10),
+		sessionRecheck: cmp.Or(o.SessionRecheck, defaultSessionRecheck),
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", a.health)
@@ -60,6 +68,11 @@ func New(o Options) http.Handler {
 	mux.HandleFunc("GET /api/auth/session", a.requireSession(a.session))
 	mux.HandleFunc("GET /api/auth/sessions", a.requireSession(a.sessions))
 	mux.HandleFunc("DELETE /api/auth/sessions/{id}", a.requireSession(a.revokeSession))
+
+	mux.HandleFunc("POST /api/terminal/sessions", a.requireSession(a.startTerminal))
+	mux.HandleFunc("GET /api/terminal/sessions", a.requireSession(a.listTerminals))
+	mux.HandleFunc("DELETE /api/terminal/sessions/{id}", a.requireSession(a.closeTerminal))
+	mux.HandleFunc("GET /api/terminal/sessions/{id}/attach", a.requireSession(a.attachTerminal))
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such endpoint.")

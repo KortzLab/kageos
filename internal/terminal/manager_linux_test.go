@@ -103,6 +103,9 @@ func TestExit(t *testing.T) {
 	s := startSh(t, m, 1, "exit 3")
 	waitDone(t, s)
 
+	if _, a := s.Attach(); a.Reason() != Exited {
+		t.Errorf("attaching to an exited session gave reason %v, want Exited", a.Reason())
+	}
 	if code := s.ExitCode(); code != 3 {
 		t.Errorf("ExitCode() = %d, want 3", code)
 	}
@@ -131,6 +134,9 @@ func TestReattachReplaysOutput(t *testing.T) {
 	for range a.Output() {
 		// Drain what was queued before the takeover; the loop ends because
 		// the takeover closed the channel.
+	}
+	if a.Reason() != Replaced {
+		t.Errorf("first attachment ended with reason %v, want Replaced", a.Reason())
 	}
 	if !strings.Contains(string(replay), "before") {
 		t.Errorf("replay = %q, want it to contain the earlier output", replay)

@@ -44,16 +44,37 @@ type Session struct {
 	exitCode int
 }
 
+// DetachReason says why an attachment ended.
+type DetachReason int
+
+const (
+	// Detached means the attachment's owner called Detach.
+	Detached DetachReason = iota
+	// Replaced means another browser attached to the session.
+	Replaced
+	// TooSlow means the browser fell too far behind the output.
+	TooSlow
+	// Exited means the shell exited.
+	Exited
+)
+
 // Attachment receives a session's output while a browser is connected.
 type Attachment struct {
 	output chan []byte
 	closed bool
+	reason DetachReason
 }
 
-// Output delivers output chunks. It is closed when the attachment ends: the
-// browser was replaced by another, fell too far behind, or the shell exited.
+// Output delivers output chunks. It is closed when the attachment ends; see
+// Reason for why.
 func (a *Attachment) Output() <-chan []byte {
 	return a.output
+}
+
+// Reason says why the attachment ended. It is valid once Output is closed:
+// it is set before the channel is closed.
+func (a *Attachment) Reason() DetachReason {
+	return a.reason
 }
 
 func newSession(id string, accountID int64, cmd *exec.Cmd, ptmx *os.File, now func() time.Time) *Session {
@@ -104,7 +125,7 @@ func (s *Session) run() {
 
 	s.mu.Lock()
 	s.exitCode = code
-	s.detachLocked()
+	s.detachLocked(Exited)
 	s.mu.Unlock()
 	close(s.done)
 }
@@ -132,7 +153,7 @@ func (s *Session) deliver(chunk []byte) {
 	select {
 	case s.attached.output <- chunk:
 	default:
-		s.detachLocked()
+		s.detachLocked(TooSlow)
 	}
 }
 
@@ -141,12 +162,12 @@ func (s *Session) deliver(chunk []byte) {
 func (s *Session) Attach() (replay []byte, a *Attachment) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.detachLocked()
+	s.detachLocked(Replaced)
 	a = &Attachment{output: make(chan []byte, attachQueue)}
 	select {
 	case <-s.done:
+		a.reason, a.closed = Exited, true
 		close(a.output)
-		a.closed = true
 	default:
 		s.attached = a
 	}
@@ -159,15 +180,15 @@ func (s *Session) Detach(a *Attachment) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.attached == a {
-		s.detachLocked()
+		s.detachLocked(Detached)
 		s.lastActive = s.now()
 	}
 }
 
-func (s *Session) detachLocked() {
+func (s *Session) detachLocked(reason DetachReason) {
 	if s.attached != nil && !s.attached.closed {
+		s.attached.reason, s.attached.closed = reason, true
 		close(s.attached.output)
-		s.attached.closed = true
 	}
 	s.attached = nil
 }

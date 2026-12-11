@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os/user"
 	"path/filepath"
 	"testing"
 	"testing/fstest"
@@ -17,6 +18,7 @@ import (
 	"github.com/kageos/kageos/internal/secrets"
 	"github.com/kageos/kageos/internal/store"
 	"github.com/kageos/kageos/internal/sysusers"
+	"github.com/kageos/kageos/internal/terminal"
 )
 
 var static = fstest.MapFS{
@@ -28,6 +30,15 @@ var static = fstest.MapFS{
 type clock struct{ t time.Time }
 
 func (c *clock) now() time.Time { return c.t }
+
+func currentUser(t *testing.T) string {
+	t.Helper()
+	u, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Username
+}
 
 type testServer struct {
 	h     http.Handler
@@ -63,11 +74,22 @@ func newTestServer(t *testing.T) testServer {
 		IdleTimeout: 2 * time.Hour, AbsoluteTimeout: 24 * time.Hour,
 		Hostname: "vps-1",
 		LinuxUsers: func() ([]sysusers.User, error) {
-			return []sysusers.User{{Name: "root", Home: "/root"}, {Name: "alice", UID: 1000, Home: "/home/alice"}}, nil
+			users := []sysusers.User{{Name: "root", Home: "/root"}, {Name: "alice", UID: 1000, Home: "/home/alice"}}
+			// The user running the tests is listed too, so terminal tests
+			// can start shells without root.
+			if name := currentUser(t); name != "root" {
+				users = append(users, sysusers.User{Name: name})
+			}
+			return users, nil
 		},
 		Now: c.now,
 	})
-	return testServer{h: New(Options{DB: db, Auth: svc, Static: static, Log: log}), db: db, clock: c, auth: svc}
+	h := New(Options{
+		DB: db, Auth: svc, Static: static, Log: log,
+		Terminal:       terminal.NewManager(time.Hour, log),
+		SessionRecheck: 50 * time.Millisecond,
+	})
+	return testServer{h: h, db: db, clock: c, auth: svc}
 }
 
 func do(h http.Handler, method, target string) *httptest.ResponseRecorder {
