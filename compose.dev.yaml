@@ -7,8 +7,13 @@ services:
       - .:/src
       - go-mod:/go/pkg/mod
       - cache:/root/.cache
+      - npm-cache:/root/.npm
+      # Keeps Linux packages apart from the host's web/node_modules.
+      - web-modules:/src/web/node_modules
     command: make check
 
 volumes:
   go-mod:
   cache:
+  npm-cache:
+  web-modules:
