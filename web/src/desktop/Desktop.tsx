@@ -61,13 +61,17 @@ function WindowedDesktop({ username }: { username: string }) {
     };
   }, []);
 
-  // Dragging dispatches on every pointer move; save once things settle.
+  // Dragging dispatches on every pointer move; save once things settle, and
+  // straight away if the page is closed or reloaded before they do.
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const save = () => {
       saveLayout(localStorage, layoutKey(username), state.windows);
-    }, 300);
+    };
+    const timer = setTimeout(save, 300);
+    window.addEventListener('pagehide', save);
     return () => {
       clearTimeout(timer);
+      window.removeEventListener('pagehide', save);
     };
   }, [state.windows, username]);
 

@@ -92,6 +92,14 @@ describe('Desktop', () => {
     expect(win.style.width).toBe('600px');
   });
 
+  it('saves the layout straight away when the page is closed', () => {
+    renderWithQuery(<Desktop username="admin" />);
+    openSettings();
+
+    window.dispatchEvent(new Event('pagehide'));
+    expect(localStorage.getItem(layoutKey('admin'))).toContain('"appId":"settings"');
+  });
+
   it('shows the launcher on a narrow screen', () => {
     stubMatchMedia(true);
     renderWithQuery(<Desktop username="admin" />);

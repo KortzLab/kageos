@@ -111,8 +111,11 @@ describe('TerminalApp', () => {
     expect(requests).toContainEqual({ route: 'POST /api/terminal/sessions', body: { cols: 80, rows: 24 } });
     expect(fakes.FakeSocket.instances[0]?.url).toMatch(/\/api\/terminal\/sessions\/s1\/attach$/);
 
-    const saved = onStateChange.mock.lastCall?.[0] as TerminalLayout;
-    expect(JSON.stringify(saved)).toContain('"sessionId":"s1"');
+    // The window state is saved in an effect after React commits, which
+    // can come just after the socket opens.
+    await vi.waitFor(() => {
+      expect(JSON.stringify(onStateChange.mock.lastCall?.[0])).toContain('"sessionId":"s1"');
+    }, waitOptions);
 
     act(() => {
       fakes.FakeSocket.instances[0]?.onmessage?.({ data: new TextEncoder().encode('$ ').buffer });

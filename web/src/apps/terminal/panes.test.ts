@@ -71,6 +71,11 @@ describe('panesReducer', () => {
   });
 });
 
+it('leaves the layout as it is when the focused pane is focused again', () => {
+  const layout = run();
+  expect(panesReducer(layout, { type: 'focusPane', paneId: 'p1' })).toBe(layout);
+});
+
 describe('parseLayout', () => {
   it('reads back a layout', () => {
     const layout = run(

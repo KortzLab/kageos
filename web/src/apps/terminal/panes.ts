@@ -148,7 +148,12 @@ export function panesReducer(layout: TerminalLayout, action: PaneAction): Termin
 
     case 'focusPane': {
       const tab = tabOf(layout, action.paneId);
-      return tab ? { ...updateTab(layout, tab.id, (t) => ({ ...t, activePaneId: action.paneId })), activeTabId: tab.id } : layout;
+      // Every click in a pane focuses it; returning the same object when
+      // nothing changes avoids needless saves of the window state.
+      if (!tab || (tab.activePaneId === action.paneId && layout.activeTabId === tab.id)) {
+        return layout;
+      }
+      return { ...updateTab(layout, tab.id, (t) => ({ ...t, activePaneId: action.paneId })), activeTabId: tab.id };
     }
 
     case 'setSession': {
