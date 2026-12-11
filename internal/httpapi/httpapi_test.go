@@ -1,0 +1,163 @@
+package httpapi
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+	"testing/fstest"
+
+	"github.com/kageos/kageos/internal/store"
+)
+
+var static = fstest.MapFS{
+	"index.html":            {Data: []byte("<!doctype html><title>KageOS</title>")},
+	"favicon.svg":           {Data: []byte("<svg/>")},
+	"assets/index-abc12.js": {Data: []byte("console.log(1)")},
+}
+
+func newTestHandler(t *testing.T) (http.Handler, *sql.DB) {
+	t.Helper()
+	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "kageos.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return New(db, static, slog.New(slog.DiscardHandler)), db
+}
+
+func do(h http.Handler, method, target string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(method, target, nil))
+	return rec
+}
+
+type errorBody struct {
+	Error struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+func decodeError(t *testing.T, rec *httptest.ResponseRecorder) errorBody {
+	t.Helper()
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", ct)
+	}
+	var body errorBody
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode error body: %v", err)
+	}
+	return body
+}
+
+func TestHealth(t *testing.T) {
+	h, db := newTestHandler(t)
+
+	rec := do(h, http.MethodGet, "/api/health")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var body map[string]string
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body["status"] != "ok" {
+		t.Errorf("body = %v, want status ok", body)
+	}
+
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rec = do(h, http.MethodGet, "/api/health")
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status with closed database = %d, want 503", rec.Code)
+	}
+	if got := decodeError(t, rec).Error.Code; got != "unavailable" {
+		t.Errorf("error code = %q, want unavailable", got)
+	}
+}
+
+func TestUnknownAPIPath(t *testing.T) {
+	h, _ := newTestHandler(t)
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		rec := do(h, method, "/api/nope")
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s status = %d, want 404", method, rec.Code)
+		}
+		if got := decodeError(t, rec).Error.Code; got != "not_found" {
+			t.Errorf("%s error code = %q, want not_found", method, got)
+		}
+	}
+}
+
+func TestFrontend(t *testing.T) {
+	h, _ := newTestHandler(t)
+	tests := []struct {
+		name      string
+		target    string
+		wantCode  int
+		wantBody  string
+		wantCache string
+	}{
+		{"root serves the app", "/", 200, "<!doctype html><title>KageOS</title>", "no-cache"},
+		{"client-side route serves the app", "/settings/security", 200, "<!doctype html><title>KageOS</title>", "no-cache"},
+		{"directory serves the app, never a listing", "/assets/", 200, "<!doctype html><title>KageOS</title>", "no-cache"},
+		{"hashed asset is cached for good", "/assets/index-abc12.js", 200, "console.log(1)", "public, max-age=31536000, immutable"},
+		{"other files are revalidated", "/favicon.svg", 200, "<svg/>", "no-cache"},
+		{"missing asset is not found", "/assets/index-gone.js", 404, "", ""},
+		{"unclean path is redirected to its clean form", "/../../etc/passwd", http.StatusTemporaryRedirect, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := do(h, http.MethodGet, tt.target)
+			if rec.Code != tt.wantCode {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.wantCode)
+			}
+			if tt.wantCode != http.StatusOK {
+				return
+			}
+			body, _ := io.ReadAll(rec.Body)
+			if string(body) != tt.wantBody {
+				t.Errorf("body = %q, want %q", body, tt.wantBody)
+			}
+			if got := rec.Header().Get("Cache-Control"); got != tt.wantCache {
+				t.Errorf("Cache-Control = %q, want %q", got, tt.wantCache)
+			}
+		})
+	}
+}
+
+func TestFrontendRejectsWrites(t *testing.T) {
+	h, _ := newTestHandler(t)
+	rec := do(h, http.MethodPost, "/")
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("status = %d, want 405", rec.Code)
+	}
+	if got := rec.Header().Get("Allow"); got != "GET, HEAD" {
+		t.Errorf("Allow = %q, want GET, HEAD", got)
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	h, _ := newTestHandler(t)
+	want := map[string]string{
+		"Content-Security-Policy":    contentSecurityPolicy,
+		"X-Content-Type-Options":     "nosniff",
+		"Referrer-Policy":            "no-referrer",
+		"Cross-Origin-Opener-Policy": "same-origin",
+	}
+	for _, target := range []string{"/", "/api/health", "/api/nope", "/missing.js"} {
+		rec := do(h, http.MethodGet, target)
+		for name, value := range want {
+			if got := rec.Header().Get(name); got != value {
+				t.Errorf("%s: %s = %q, want %q", target, name, got, value)
+			}
+		}
+	}
+}

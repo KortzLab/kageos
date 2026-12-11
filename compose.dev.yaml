@@ -1,19 +1,43 @@
 name: kageos-dev
 
+x-dev: &dev
+  build: dev
+  volumes:
+    - .:/src
+    - go-mod:/go/pkg/mod
+    - cache:/root/.cache
+    - npm-cache:/root/.npm
+    # Keeps Linux packages apart from the host's web/node_modules.
+    - web-modules:/src/web/node_modules
+
 services:
   check:
-    build: dev
+    <<: *dev
+    command: make check
+
+  kaged:
+    <<: *dev
+    command: sh -c "make build && exec ./bin/kaged"
+    environment:
+      KAGEOS_LISTEN: 0.0.0.0:7443
+      KAGEOS_DATA_DIR: /var/lib/kageos
+      KAGEOS_LOG_FORMAT: text
+      KAGEOS_LOG_LEVEL: debug
     volumes:
       - .:/src
       - go-mod:/go/pkg/mod
       - cache:/root/.cache
       - npm-cache:/root/.npm
-      # Keeps Linux packages apart from the host's web/node_modules.
       - web-modules:/src/web/node_modules
-    command: make check
+      # Keeps the database and the self-signed certificate across restarts.
+      - kaged-data:/var/lib/kageos
+    ports:
+      - 127.0.0.1:7443:7443
+    profiles: [daemon]
 
 volumes:
   go-mod:
   cache:
   npm-cache:
   web-modules:
+  kaged-data:

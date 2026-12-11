@@ -1,11 +1,13 @@
 GOARCH ?= $(shell go env GOARCH)
 
-.PHONY: build check vet staticcheck lint test web-deps web-check clean
+.PHONY: build go-build check vet staticcheck lint test web-deps web-build web-check clean
 
-build:
+build: web-build go-build
+
+go-build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=$(GOARCH) go build -trimpath -o bin/ ./cmd/...
 
-check: vet staticcheck lint test build web-check
+check: web-check vet staticcheck lint test go-build
 
 vet:
 	go vet ./...
@@ -19,8 +21,17 @@ lint:
 test:
 	CGO_ENABLED=1 go test -race ./...
 
+# kaged embeds web/dist, so every Go target needs a frontend build.
+vet staticcheck lint test go-build: web/dist/index.html
+
+web/dist/index.html:
+	$(MAKE) web-build
+
 web-deps:
 	npm --prefix web ci --no-fund --no-audit
+
+web-build: web-deps
+	npm --prefix web run build
 
 web-check: web-deps
 	npm --prefix web run typecheck

@@ -41,18 +41,23 @@ never mixes with the packages installed on your host.
 
 | Target | What it does |
 |---|---|
+| `make web-check` | `npm ci`, then type check, ESLint, Vitest and the production build of `web/` |
 | `make vet` | `go vet ./...` |
 | `make staticcheck` | `staticcheck ./...` |
 | `make lint` | `golangci-lint run`, configured in `.golangci.yml` |
 | `make test` | `go test -race ./...` |
-| `make build` | static Linux binaries `kaged` and `kage` in `bin/` |
-| `make web-check` | `npm ci`, then type check, ESLint, Vitest and the production build of `web/` |
+| `make go-build` | static Linux binaries `kaged` and `kage` in `bin/` |
+
+`make build` builds the frontend and then both binaries.
 
 CI runs the same checks on every pull request.
 
-Outside the container, Go code must still compile for Linux. This works on any host:
+`kaged` embeds the frontend from `web/dist`, so Go commands fail until it has been built
+once. Outside the container, build it, then check that Go code compiles for Linux:
 
 ```sh
+npm --prefix web ci
+npm --prefix web run build
 GOOS=linux go vet ./...
 GOOS=linux go build ./...
 ```
@@ -60,15 +65,30 @@ GOOS=linux go build ./...
 Linux-specific code lives in files ending in `_linux.go`. Do not add stub
 implementations for other operating systems.
 
+## Running the daemon
+
+```sh
+docker compose -f compose.dev.yaml up kaged
+```
+
+This builds the frontend and `kaged` in the container and serves them at
+<https://localhost:7443> with a self-signed certificate. The port is published on
+127.0.0.1 only. The database and certificate live in the `kaged-data` volume, so they
+survive restarts.
+
 ## Frontend
 
-The frontend lives in `web/` and uses React, TypeScript and Vite.
+The frontend lives in `web/` and uses React, TypeScript and Vite. With the `kaged`
+container running, start the Vite dev server on your host:
 
 ```sh
 cd web
 npm ci
 npm run dev
 ```
+
+Vite serves the app with hot reload and forwards `/api` requests and WebSocket
+connections to `kaged` on port 7443.
 
 Styles use the design tokens in `web/src/styles/tokens.css` and a CSS module per
 component. Do not add colours, fonts or shadows that are not tokens.
