@@ -1,0 +1,57 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+
+import { fetchSession, fetchSetupComplete } from './auth/api';
+import { AuthLayout } from './auth/AuthLayout';
+import { Login } from './auth/Login';
+import { SetupWizard } from './auth/SetupWizard';
+import { Desktop } from './desktop/Desktop';
+import { ApiError } from './lib/api';
+import { Button } from './ui/Button';
+import { FormError } from './ui/FormError';
+
+/** Shows setup until the first account exists, then sign-in, then the desktop. */
+export function App() {
+  const queryClient = useQueryClient();
+  const [setupToken] = useState(takeSetupToken);
+  const setup = useQuery({ queryKey: ['setup'], queryFn: fetchSetupComplete });
+  const session = useQuery({ queryKey: ['session'], queryFn: fetchSession, enabled: setup.data === true });
+
+  const failed = setup.error ?? session.error;
+  if (failed) {
+    return (
+      <AuthLayout title="KageOS is not reachable">
+        <FormError message={failed instanceof ApiError ? failed.message : 'The server could not be reached.'} />
+        <Button onClick={() => void queryClient.invalidateQueries()}>Try again</Button>
+      </AuthLayout>
+    );
+  }
+  if (setup.isPending) {
+    return null;
+  }
+  if (!setup.data) {
+    return (
+      <SetupWizard token={setupToken} onDone={() => void queryClient.invalidateQueries({ queryKey: ['setup'] })} />
+    );
+  }
+  if (session.isPending) {
+    return null;
+  }
+  if (!session.data) {
+    return <Login />;
+  }
+  return <Desktop />;
+}
+
+/**
+ * Reads the token from a setup link (/setup#<token>) and removes it from the
+ * address bar and history, so it is not left behind in the browser.
+ */
+function takeSetupToken(): string {
+  if (window.location.pathname !== '/setup') {
+    return '';
+  }
+  const token = window.location.hash.slice(1);
+  window.history.replaceState(null, '', '/');
+  return token;
+}

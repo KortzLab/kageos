@@ -1,0 +1,17 @@
+/* Dark modules on a light ground, whatever the theme: not every scanner reads
+   inverted codes. */
+.code {
+  display: block;
+  width: 176px;
+  height: 176px;
+  border-radius: var(--radius-control);
+  shape-rendering: crispEdges;
+}
+
+.light {
+  fill: var(--brand-moon);
+}
+
+.dark {
+  fill: var(--brand-shadow);
+}

@@ -1,0 +1,9 @@
+.error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--danger);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-size: var(--text-13);
+}
