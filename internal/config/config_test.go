@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoad(t *testing.T) {
@@ -33,12 +34,17 @@ format = "text"
 [tls]
 cert_file = "/etc/kageos/cert.pem"
 key_file = "/etc/kageos/key.pem"
+
+[session]
+idle_timeout = "30m"
+absolute_timeout = "12h"
 `,
 			want: func(c *Config) {
 				c.Listen = "127.0.0.1:8443"
 				c.DataDir = "/srv/kageos"
 				c.Log = Log{Level: slog.LevelDebug, Format: "text"}
 				c.TLS = TLS{CertFile: "/etc/kageos/cert.pem", KeyFile: "/etc/kageos/key.pem"}
+				c.Session = Session{IdleTimeout: Duration{30 * time.Minute}, AbsoluteTimeout: Duration{12 * time.Hour}}
 			},
 		},
 		{
@@ -48,11 +54,14 @@ key_file = "/etc/kageos/key.pem"
 				"KAGEOS_LISTEN":    "[::1]:9443",
 				"KAGEOS_LOG_LEVEL": "warn",
 				"KAGEOS_DATA_DIR":  "/tmp/kageos",
+
+				"KAGEOS_SESSION_IDLE_TIMEOUT": "15m",
 			},
 			want: func(c *Config) {
 				c.Listen = "[::1]:9443"
 				c.DataDir = "/tmp/kageos"
 				c.Log.Level = slog.LevelWarn
+				c.Session.IdleTimeout = Duration{15 * time.Minute}
 			},
 		},
 		{
@@ -99,6 +108,21 @@ key_file = "/etc/kageos/key.pem"
 			name:    "unsupported log format",
 			env:     map[string]string{"KAGEOS_LOG_FORMAT": "xml"},
 			wantErr: "must be json or text",
+		},
+		{
+			name:    "malformed duration",
+			file:    "[session]\nidle_timeout = \"two hours\"\n",
+			wantErr: "two hours",
+		},
+		{
+			name:    "idle timeout too short",
+			env:     map[string]string{"KAGEOS_SESSION_IDLE_TIMEOUT": "30s"},
+			wantErr: "at least 1m",
+		},
+		{
+			name:    "absolute shorter than idle",
+			env:     map[string]string{"KAGEOS_SESSION_ABSOLUTE_TIMEOUT": "1h"},
+			wantErr: "must not be shorter",
 		},
 		{
 			name:    "certificate without key",

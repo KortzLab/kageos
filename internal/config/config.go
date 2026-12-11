@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -25,9 +26,10 @@ type Config struct {
 	// Listen is the TCP address the HTTPS server binds to.
 	Listen string `toml:"listen"`
 	// DataDir holds the database, the generated certificate and other state.
-	DataDir string `toml:"data_dir"`
-	Log     Log    `toml:"log"`
-	TLS     TLS    `toml:"tls"`
+	DataDir string  `toml:"data_dir"`
+	Log     Log     `toml:"log"`
+	TLS     TLS     `toml:"tls"`
+	Session Session `toml:"session"`
 }
 
 // Log configures structured logging.
@@ -44,12 +46,39 @@ type TLS struct {
 	KeyFile  string `toml:"key_file"`
 }
 
+// Session sets how long a browser session lasts.
+type Session struct {
+	// IdleTimeout ends a session after this long without a request.
+	IdleTimeout Duration `toml:"idle_timeout"`
+	// AbsoluteTimeout ends a session this long after sign-in, however active.
+	AbsoluteTimeout Duration `toml:"absolute_timeout"`
+}
+
+// Duration is a time.Duration written as a string such as "2h" or "90m".
+type Duration struct {
+	time.Duration
+}
+
+// UnmarshalText parses a duration in time.ParseDuration format.
+func (d *Duration) UnmarshalText(text []byte) error {
+	v, err := time.ParseDuration(string(text))
+	if err != nil {
+		return err
+	}
+	d.Duration = v
+	return nil
+}
+
 // Default returns the configuration used when no file or variable says otherwise.
 func Default() Config {
 	return Config{
 		Listen:  "0.0.0.0:7443",
 		DataDir: "/var/lib/kageos",
 		Log:     Log{Level: slog.LevelInfo, Format: "json"},
+		Session: Session{
+			IdleTimeout:     Duration{2 * time.Hour},
+			AbsoluteTimeout: Duration{24 * time.Hour},
+		},
 	}
 }
 
@@ -108,9 +137,19 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 			*s.dst = v
 		}
 	}
-	if v := getenv("KAGEOS_LOG_LEVEL"); v != "" {
-		if err := cfg.Log.Level.UnmarshalText([]byte(v)); err != nil {
-			return fmt.Errorf("KAGEOS_LOG_LEVEL: %w", err)
+	texts := []struct {
+		name string
+		dst  interface{ UnmarshalText([]byte) error }
+	}{
+		{"KAGEOS_LOG_LEVEL", &cfg.Log.Level},
+		{"KAGEOS_SESSION_IDLE_TIMEOUT", &cfg.Session.IdleTimeout},
+		{"KAGEOS_SESSION_ABSOLUTE_TIMEOUT", &cfg.Session.AbsoluteTimeout},
+	}
+	for _, t := range texts {
+		if v := getenv(t.name); v != "" {
+			if err := t.dst.UnmarshalText([]byte(v)); err != nil {
+				return fmt.Errorf("%s: %w", t.name, err)
+			}
 		}
 	}
 	return nil
@@ -132,6 +171,12 @@ func (c Config) validate() error {
 	}
 	if (c.TLS.CertFile == "") != (c.TLS.KeyFile == "") {
 		return errors.New("tls.cert_file and tls.key_file must be set together")
+	}
+	if c.Session.IdleTimeout.Duration < time.Minute {
+		return errors.New("session.idle_timeout must be at least 1m")
+	}
+	if c.Session.AbsoluteTimeout.Duration < c.Session.IdleTimeout.Duration {
+		return errors.New("session.absolute_timeout must not be shorter than session.idle_timeout")
 	}
 	return nil
 }
