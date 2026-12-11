@@ -1,0 +1,14 @@
+name: kageos-dev
+
+services:
+  check:
+    build: dev
+    volumes:
+      - .:/src
+      - go-mod:/go/pkg/mod
+      - cache:/root/.cache
+    command: make check
+
+volumes:
+  go-mod:
+  cache:
