@@ -1,7 +1,8 @@
-import { GearIcon, type Icon } from '@phosphor-icons/react';
+import { GearIcon, TerminalWindowIcon, type Icon } from '@phosphor-icons/react';
 import type { ComponentType } from 'react';
 
 import { Settings } from './settings/Settings';
+import { TerminalApp } from './terminal/TerminalApp';
 
 /** What every app component receives from the window it runs in. */
 export interface AppProps {
@@ -21,6 +22,7 @@ export interface AppDefinition {
 }
 
 export const apps: readonly AppDefinition[] = [
+  { id: 'terminal', title: 'Terminal', icon: TerminalWindowIcon, size: { width: 900, height: 560 }, Component: TerminalApp },
   { id: 'settings', title: 'Settings', icon: GearIcon, size: { width: 720, height: 560 }, Component: Settings },
 ];
 

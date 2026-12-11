@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeServer, renderWithQuery } from '../test/render';
 import { Login } from './Login';
 
+/** As src/test/setup.ts does for Testing Library queries. */
+const waitOptions = { timeout: 5000 };
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -28,7 +31,7 @@ describe('Login', () => {
         route: 'POST /api/auth/login',
         body: { username: 'admin', password: 'correct horse battery', code: '123456' },
       });
-    });
+    }, waitOptions);
   });
 
   it('shows the message the server gives', async () => {

@@ -20,10 +20,12 @@ import (
 	"github.com/kageos/kageos/internal/terminal"
 )
 
-// contentSecurityPolicy allows only same-origin resources, no inline scripts
-// or styles, and no framing.
-const contentSecurityPolicy = "default-src 'self'; base-uri 'none'; object-src 'none'; " +
-	"frame-ancestors 'none'; form-action 'self'"
+// contentSecurityPolicy allows only same-origin resources, no inline
+// scripts and no framing. Inline styles are allowed because the terminal
+// emulator writes its theme and cell sizes into <style> elements at run
+// time; scripts stay limited to the bundled files.
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
 
 // maxBodyBytes bounds every JSON request body.
 const maxBodyBytes = 64 << 10

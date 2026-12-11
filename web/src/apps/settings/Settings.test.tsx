@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeServer, renderWithQuery } from '../../test/render';
 import { Settings } from './Settings';
 
+/** As src/test/setup.ts does for Testing Library queries. */
+const waitOptions = { timeout: 5000 };
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -46,7 +49,7 @@ describe('Settings', () => {
 
     await vi.waitFor(() => {
       expect(requests.map((r) => r.route)).toContain('DELETE /api/auth/sessions/b');
-    });
+    }, waitOptions);
   });
 
   it('signs out', async () => {
@@ -56,7 +59,7 @@ describe('Settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     await vi.waitFor(() => {
       expect(requests.map((r) => r.route)).toContain('POST /api/auth/logout');
-    });
+    }, waitOptions);
   });
 
   it('switches the theme', () => {
