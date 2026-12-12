@@ -1,0 +1,83 @@
+# Installing KageOS
+
+KageOS runs on a Linux server with systemd, on x86_64 or arm64:
+
+- Ubuntu 22.04 or later
+- Debian 12 or later
+- Fedora, the two current releases
+- Rocky Linux 9 or later and AlmaLinux 9 or later
+- Arch Linux
+
+The installer needs `curl`, `tar`, `sha256sum` and `ssh-keygen`, which most
+servers have. Install it as root:
+
+```sh
+curl -fsSL https://github.com/kageos/kageos/releases/latest/download/install.sh | sudo sh
+```
+
+To read the script before running it, download it first:
+
+```sh
+curl -fsSLO https://github.com/kageos/kageos/releases/latest/download/install.sh
+less install.sh
+sudo sh install.sh
+```
+
+## What the installer does
+
+It prints every command before running it. In order, it:
+
+1. Checks the distribution, processor architecture and systemd, and stops
+   before changing anything if one is not supported.
+2. Downloads the release archive, `checksums.txt` and its signature.
+3. Checks that `checksums.txt` is signed by the KageOS release key, whose
+   public half is in the installer, and that the archive matches its
+   checksum. A release that fails either check is not installed.
+4. Installs `kaged` and `kage` to `/usr/local/bin`.
+5. Creates `/etc/kageos/kageos.toml` (readable by root only) and the data
+   directory `/var/lib/kageos`.
+6. Installs `/etc/systemd/system/kaged.service`, then enables and starts it.
+7. Waits for the service to answer and prints the setup link.
+
+It does not change firewall rules. If a firewall is active, allow TCP port
+7443, or the port you chose.
+
+## Options
+
+Options go after `sh -s --` when the script is piped:
+
+```sh
+curl -fsSL https://github.com/kageos/kageos/releases/latest/download/install.sh | sudo sh -s -- --port 8443
+```
+
+| Option | Effect |
+|---|---|
+| `--port N` | Listen on port N instead of 7443. New installs only. |
+| `--version vX.Y.Z` | Install that release instead of the latest. |
+| `--update` | Replace the binaries and restart, keeping settings and data. |
+| `--dry-run` | Download and check the release, print every step, change nothing. |
+
+## After installing
+
+Open the setup link the installer printed and follow
+[First login](first-login.md). The link works once and expires after 24
+hours. Run `sudo kage setup-link` for a new one.
+
+## Updating
+
+```sh
+sudo kage update
+```
+
+This runs the latest installer with `--update`, which checks the release
+the same way as a new install.
+
+## Uninstalling
+
+```sh
+sudo kage uninstall
+```
+
+This removes the service, the binaries, the configuration and the data,
+and leaves everything set up through KageOS in place. See
+[The kage command](cli.md#uninstall) for the list.

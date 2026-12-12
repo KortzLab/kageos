@@ -8,13 +8,25 @@
 KageOS is an open-source, self-hosted web OS for Linux servers. Install it once, then
 manage the whole machine from a real-time desktop in your browser.
 
+## Install
+
+On Ubuntu 22.04+, Debian 12+, Fedora, Rocky Linux 9+, AlmaLinux 9+ or Arch Linux, as
+root:
+
+```sh
+curl -fsSL https://github.com/kageos/kageos/releases/latest/download/install.sh | sudo sh
+```
+
+The installer checks the release signature, prints every command before running it and
+ends with a one-time setup link. See [Installing KageOS](docs/install.md),
+[First login](docs/first-login.md) and [the kage command](docs/cli.md).
+
 ## Status
 
-KageOS is in early development and has no release yet. Nothing below is ready for use.
-The install command, screenshots and documentation will be added with the first
-release, v0.1.0.
+v0.1 is the first release and covers the desktop, terminal, file manager, system
+monitor and task manager. Server management modules follow in v0.5 and v1.0.
 
-## Planned features
+## Features
 
 v0.1:
 
@@ -26,14 +38,14 @@ v0.1:
 - File manager with resumable uploads, an editor, previews and a permissions editor
 - System monitor and task manager with live metrics and process signals
 
-v0.5:
+Planned for v0.5:
 
 - Package manager over apt, dnf, pacman and zypper, plus Snap and Flatpak
 - systemd services, journal and log viewer, cron, users and groups
 - Firewall, Fail2ban, SSH hardening and a security checklist
 - Audit log, workspaces, metric history, alerts, passkeys, signed self-update
 
-v1.0:
+Planned for v1.0:
 
 - Docker containers, Compose projects and an app catalogue
 - Sites, domains and TLS on nginx with Let's Encrypt, app deploys
@@ -44,7 +56,7 @@ v1.0:
 
 ## Security
 
-KageOS will run as root and be reachable over the network, so its defaults are chosen
+KageOS runs as root and is reachable over the network, so its defaults are chosen
 for safety: TLS only, two-factor authentication for admins, server-side sessions, and
 terminal and file operations that run as the Linux user mapped to each panel account
 rather than as root. Report vulnerabilities privately as described in
