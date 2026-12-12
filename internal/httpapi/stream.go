@@ -8,8 +8,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/kageos/kageos/internal/auth"
-	"github.com/kageos/kageos/internal/stream"
+	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/stream"
 )
 
 // streamQueue is how many updates may wait for one browser; see

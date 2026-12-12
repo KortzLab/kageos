@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kageos/kageos/internal/auth"
-	"github.com/kageos/kageos/internal/files"
-	"github.com/kageos/kageos/internal/sysusers"
+	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/files"
+	"github.com/KortzLab/kageos/internal/sysusers"
 )
 
 // maxChunk bounds one upload chunk; the browser sends 8 MiB.

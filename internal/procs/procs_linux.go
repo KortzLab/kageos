@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/kageos/kageos/internal/sysusers"
+	"github.com/KortzLab/kageos/internal/sysusers"
 )
 
 // clockTicks is USER_HZ, the unit of CPU times in /proc. It is 100 on every

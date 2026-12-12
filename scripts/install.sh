@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs or updates KageOS from a GitHub release.
 #
-#   curl -fsSL https://github.com/kageos/kageos/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/KortzLab/kageos/releases/latest/download/install.sh | sh
 #
 # Options:
 #   --version vX.Y.Z   install that release instead of the latest
@@ -12,7 +12,7 @@
 # The script prints each command before running it.
 set -eu
 
-REPO=kageos/kageos
+REPO=KortzLab/kageos
 # The public half of the key that signs every release's checksums.txt.
 RELEASE_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMm6ajkCkRzlZNk/7rsfb54oPYZxBvktlGzymK6IMERD'
 RELEASE=latest
@@ -154,7 +154,7 @@ if [ "$DRY_RUN" = true ] || [ ! -e /etc/kageos/kageos.toml ]; then
 	if [ "$DRY_RUN" = false ]; then
 		umask 077
 		cat >/etc/kageos/kageos.toml <<CONFIG
-# KageOS configuration. See https://github.com/kageos/kageos for every option.
+# KageOS configuration. See https://github.com/KortzLab/kageos for every option.
 listen = "0.0.0.0:$PORT"
 data_dir = "/var/lib/kageos"
 CONFIG

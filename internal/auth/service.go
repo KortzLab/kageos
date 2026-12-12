@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kageos/kageos/internal/secrets"
-	"github.com/kageos/kageos/internal/sysusers"
+	"github.com/KortzLab/kageos/internal/secrets"
+	"github.com/KortzLab/kageos/internal/sysusers"
 )
 
 const (

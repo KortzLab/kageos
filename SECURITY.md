@@ -6,7 +6,7 @@ report as urgent.
 ## Reporting a vulnerability
 
 Report vulnerabilities privately through GitHub:
-<https://github.com/kageos/kageos/security/advisories/new>
+<https://github.com/KortzLab/kageos/security/advisories/new>
 
 Do not open a public issue, discussion or pull request for a vulnerability that is not
 fixed yet.

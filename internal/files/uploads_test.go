@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kageos/kageos/internal/sysusers"
+	"github.com/KortzLab/kageos/internal/sysusers"
 )
 
 func TestUploads(t *testing.T) {

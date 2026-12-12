@@ -11,9 +11,9 @@ import (
 
 	"github.com/pquerna/otp/totp"
 
-	"github.com/kageos/kageos/internal/secrets"
-	"github.com/kageos/kageos/internal/store"
-	"github.com/kageos/kageos/internal/sysusers"
+	"github.com/KortzLab/kageos/internal/secrets"
+	"github.com/KortzLab/kageos/internal/store"
+	"github.com/KortzLab/kageos/internal/sysusers"
 )
 
 type clock struct{ t time.Time }

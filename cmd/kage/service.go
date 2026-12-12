@@ -16,8 +16,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/kageos/kageos/internal/config"
-	"github.com/kageos/kageos/internal/version"
+	"github.com/KortzLab/kageos/internal/config"
+	"github.com/KortzLab/kageos/internal/version"
 )
 
 // Where the installer puts things; uninstall removes exactly these.
@@ -26,7 +26,7 @@ const (
 	kagedPath  = "/usr/local/bin/kaged"
 	kagePath   = "/usr/local/bin/kage"
 	configDir  = "/etc/kageos"
-	installURL = "https://github.com/kageos/kageos/releases/latest/download/install.sh"
+	installURL = "https://github.com/KortzLab/kageos/releases/latest/download/install.sh"
 )
 
 func (c *cli) status(ctx context.Context) error {

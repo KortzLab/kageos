@@ -9,8 +9,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/kageos/kageos/internal/auth"
-	"github.com/kageos/kageos/internal/terminal"
+	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/terminal"
 )
 
 const (

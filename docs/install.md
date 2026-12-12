@@ -12,13 +12,13 @@ The installer needs `curl`, `tar`, `sha256sum` and `ssh-keygen`, which most
 servers have. Install it as root:
 
 ```sh
-curl -fsSL https://github.com/kageos/kageos/releases/latest/download/install.sh | sudo sh
+curl -fsSL https://github.com/KortzLab/kageos/releases/latest/download/install.sh | sudo sh
 ```
 
 To read the script before running it, download it first:
 
 ```sh
-curl -fsSLO https://github.com/kageos/kageos/releases/latest/download/install.sh
+curl -fsSLO https://github.com/KortzLab/kageos/releases/latest/download/install.sh
 less install.sh
 sudo sh install.sh
 ```
@@ -47,7 +47,7 @@ It does not change firewall rules. If a firewall is active, allow TCP port
 Options go after `sh -s --` when the script is piped:
 
 ```sh
-curl -fsSL https://github.com/kageos/kageos/releases/latest/download/install.sh | sudo sh -s -- --port 8443
+curl -fsSL https://github.com/KortzLab/kageos/releases/latest/download/install.sh | sudo sh -s -- --port 8443
 ```
 
 | Option | Effect |

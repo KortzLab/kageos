@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kageos/kageos/internal/store"
+	"github.com/KortzLab/kageos/internal/store"
 )
 
 func newSnippets(t *testing.T) *Snippets {

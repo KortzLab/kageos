@@ -14,8 +14,8 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/kageos/kageos/internal/config"
-	"github.com/kageos/kageos/internal/version"
+	"github.com/KortzLab/kageos/internal/config"
+	"github.com/KortzLab/kageos/internal/version"
 )
 
 const usage = `usage: kage [-config path] <command> [arguments]

@@ -13,7 +13,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/pquerna/otp/totp"
 
-	"github.com/kageos/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/auth"
 )
 
 const wsWait = 10 * time.Second

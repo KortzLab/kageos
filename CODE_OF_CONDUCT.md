@@ -37,7 +37,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement by opening a private advisory at <https://github.com/kageos/kageos/security/advisories/new> or by contacting the maintainers through the [kageos GitHub organization](https://github.com/kageos). All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement by opening a private advisory at <https://github.com/KortzLab/kageos/security/advisories/new> or by contacting the maintainers through the [KortzLab GitHub organization](https://github.com/KortzLab). All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the reporter of any incident.
 

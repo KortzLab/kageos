@@ -15,13 +15,13 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/kageos/kageos/internal/auth"
-	"github.com/kageos/kageos/internal/files"
-	"github.com/kageos/kageos/internal/secrets"
-	"github.com/kageos/kageos/internal/store"
-	"github.com/kageos/kageos/internal/stream"
-	"github.com/kageos/kageos/internal/sysusers"
-	"github.com/kageos/kageos/internal/terminal"
+	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/files"
+	"github.com/KortzLab/kageos/internal/secrets"
+	"github.com/KortzLab/kageos/internal/store"
+	"github.com/KortzLab/kageos/internal/stream"
+	"github.com/KortzLab/kageos/internal/sysusers"
+	"github.com/KortzLab/kageos/internal/terminal"
 )
 
 var static = fstest.MapFS{

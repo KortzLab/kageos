@@ -14,7 +14,7 @@ On Ubuntu 22.04+, Debian 12+, Fedora, Rocky Linux 9+, AlmaLinux 9+ or Arch Linux
 root:
 
 ```sh
-curl -fsSL https://github.com/kageos/kageos/releases/latest/download/install.sh | sudo sh
+curl -fsSL https://github.com/KortzLab/kageos/releases/latest/download/install.sh | sudo sh
 ```
 
 The installer checks the release signature, prints every command before running it and

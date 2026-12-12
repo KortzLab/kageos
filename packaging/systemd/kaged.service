@@ -1,6 +1,6 @@
 [Unit]
 Description=KageOS, a web desktop for managing this server
-Documentation=https://github.com/kageos/kageos
+Documentation=https://github.com/KortzLab/kageos
 After=network-online.target
 Wants=network-online.target
 

@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/kageos/kageos/internal/sysusers"
+	"github.com/KortzLab/kageos/internal/sysusers"
 )
 
 // operationTimeout bounds operations that do not stream; copying or

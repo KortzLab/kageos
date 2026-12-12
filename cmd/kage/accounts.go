@@ -13,10 +13,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kageos/kageos/internal/auth"
-	"github.com/kageos/kageos/internal/config"
-	"github.com/kageos/kageos/internal/secrets"
-	"github.com/kageos/kageos/internal/store"
+	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/config"
+	"github.com/KortzLab/kageos/internal/secrets"
+	"github.com/KortzLab/kageos/internal/store"
 )
 
 // openAuth opens kaged's database directly. SQLite allows this while kaged

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/kageos/kageos/internal/auth"
-	"github.com/kageos/kageos/internal/sysusers"
+	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/sysusers"
 )
 
 // sessionCookie carries the session token. The __Host- prefix makes the

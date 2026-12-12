@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kageos/kageos/internal/files"
+	"github.com/KortzLab/kageos/internal/files"
 )
 
 // The test binary doubles as kaged's file helper.

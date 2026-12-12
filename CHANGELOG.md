@@ -35,5 +35,5 @@ The first release.
 - `kage` command for status, a new setup link, password and two-factor resets, logs,
   updates and uninstalling.
 
-[Unreleased]: https://github.com/kageos/kageos/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/kageos/kageos/releases/tag/v0.1.0
+[Unreleased]: https://github.com/KortzLab/kageos/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/KortzLab/kageos/releases/tag/v0.1.0

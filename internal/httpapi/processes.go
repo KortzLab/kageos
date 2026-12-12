@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/kageos/kageos/internal/auth"
-	"github.com/kageos/kageos/internal/procs"
-	"github.com/kageos/kageos/internal/sysusers"
+	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/procs"
+	"github.com/KortzLab/kageos/internal/sysusers"
 )
 
 // processActor returns the UID that process actions are checked against:

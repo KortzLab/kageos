@@ -1,4 +1,4 @@
-module github.com/kageos/kageos
+module github.com/KortzLab/kageos
 
 go 1.27.5
 

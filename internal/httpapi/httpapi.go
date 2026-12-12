@@ -16,10 +16,10 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"github.com/kageos/kageos/internal/auth"
-	"github.com/kageos/kageos/internal/files"
-	"github.com/kageos/kageos/internal/stream"
-	"github.com/kageos/kageos/internal/terminal"
+	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/files"
+	"github.com/KortzLab/kageos/internal/stream"
+	"github.com/KortzLab/kageos/internal/terminal"
 )
 
 // contentSecurityPolicy allows only same-origin resources, no inline

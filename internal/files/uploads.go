@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kageos/kageos/internal/sysusers"
+	"github.com/KortzLab/kageos/internal/sysusers"
 )
 
 // UploadIdle is how long an unfinished upload is kept without a chunk
