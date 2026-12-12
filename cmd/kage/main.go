@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -29,6 +31,7 @@ commands:
   update                  install the latest release
   uninstall [-yes]        remove KageOS, leaving everything it configured in place
   version                 print the version
+  help                    show this list
 `
 
 // cli is the environment a command runs in; tests replace its parts.
@@ -57,6 +60,39 @@ func main() {
 	os.Exit(code)
 }
 
+// commands lists kage's commands, for accepting them written as flags.
+var commands = map[string]bool{
+	"status": true, "setup-link": true, "reset-password": true, "reset-2fa": true,
+	"logs": true, "update": true, "uninstall": true, "version": true, "help": true,
+}
+
+// commandFlags accepts a command written as a flag, such as "kage --update"
+// or "kage -h", by turning it into the command: other tools spell these
+// as flags, and the installer's own options do too.
+func commandFlags(args []string) []string {
+	out := slices.Clone(args)
+	for i, a := range out {
+		if a == "-config" || a == "--config" {
+			continue // its value follows; the loop moves on to it next
+		}
+		if i > 0 && (out[i-1] == "-config" || out[i-1] == "--config") {
+			continue
+		}
+		if !strings.HasPrefix(a, "-") {
+			break // the command; what follows is its own arguments
+		}
+		name := strings.TrimLeft(a, "-")
+		if name == "h" {
+			name = "help"
+		}
+		if commands[name] {
+			out[i] = name
+			break
+		}
+	}
+	return out
+}
+
 // errUsage asks for the usage text and exit status 2.
 var errUsage = errors.New("usage")
 
@@ -65,7 +101,7 @@ func (c *cli) run(ctx context.Context, args []string) int {
 	fs.SetOutput(c.err)
 	fs.Usage = func() { c.eprintf("%s", usage) }
 	fs.StringVar(&c.configPath, "config", config.DefaultPath, "path to the configuration file")
-	if fs.Parse(args) != nil {
+	if fs.Parse(commandFlags(args)) != nil {
 		return 2
 	}
 	if fs.NArg() == 0 {
@@ -76,6 +112,8 @@ func (c *cli) run(ctx context.Context, args []string) int {
 
 	var err error
 	switch cmd {
+	case "help":
+		c.printf("%s", usage)
 	case "version":
 		c.println("kage", version.Get())
 	case "status":

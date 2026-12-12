@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -38,6 +39,11 @@ func TestUsage(t *testing.T) {
 	if code := c.run(context.Background(), []string{"reboot"}); code != 2 {
 		t.Errorf("unknown command: code %d", code)
 	}
+	out.Reset()
+	if code := c.run(context.Background(), []string{"help"}); code != 0 || !strings.Contains(out.String(), "setup-link") {
+		t.Errorf("help: code %d, %q", code, out.String())
+	}
+	out.Reset()
 	if code := c.run(context.Background(), []string{"version"}); code != 0 || !strings.HasPrefix(out.String(), "kage ") {
 		t.Errorf("version: code %d, %q", code, out.String())
 	}
@@ -72,6 +78,31 @@ func TestUninstallAsksFirst(t *testing.T) {
 	r := runKage(t, t.TempDir(), "no\n", "uninstall")
 	if r.code != 1 || !strings.Contains(r.out, "Everything set up through KageOS") || !strings.Contains(r.err, "nothing was removed") {
 		t.Errorf("uninstall without confirmation = %+v", r)
+	}
+}
+
+func TestCommandFlags(t *testing.T) {
+	tests := map[string][]string{
+		"--update":                 {"update"},
+		"-update":                  {"update"},
+		"--help":                   {"help"},
+		"-h":                       {"help"},
+		"--version":                {"version"},
+		"-config /x --update":      {"-config", "/x", "update"},
+		"setup-link -host 1.2.3.4": {"setup-link", "-host", "1.2.3.4"},
+		"uninstall -yes":           {"uninstall", "-yes"},
+		"--reboot":                 {"--reboot"},
+	}
+	for in, want := range tests {
+		if got := commandFlags(strings.Fields(in)); !slices.Equal(got, want) {
+			t.Errorf("commandFlags(%q) = %q, want %q", in, got, want)
+		}
+	}
+
+	var out, errOut bytes.Buffer
+	c := cli{out: &out, err: &errOut}
+	if code := c.run(context.Background(), []string{"--help"}); code != 0 || !strings.Contains(out.String(), "update") {
+		t.Errorf("--help: code %d, %q", code, out.String())
 	}
 }
 
