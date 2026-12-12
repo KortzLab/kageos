@@ -34,7 +34,7 @@ function toApiError(response: Response, body: unknown): ApiError {
  * Sends a request to the kaged API and returns the decoded JSON body, or
  * undefined for 204 No Content. The body is unknown: callers validate it.
  */
-export async function request(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<unknown> {
+export async function request(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(path, {

@@ -27,10 +27,13 @@ test('set up, use the terminal, sign out and sign in again', async ({ page }) =>
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByLabel('Confirm password').fill(password);
+    await page.getByRole('button', { name: 'Continue' }).click();
+
     // Root is preselected. This test maps to a regular user, the path that
     // drops privileges, so the rest checks that nothing runs as root.
     await expect(page.getByLabel('Linux user')).toHaveValue('root');
     await page.getByLabel('Linux user').selectOption('ubuntu');
+    await expect(page.getByLabel('Sign out after inactivity')).toHaveValue('15');
     await page.getByRole('button', { name: 'Continue' }).click();
 
     const secret = await page.getByLabel('Secret key').innerText();
@@ -41,7 +44,7 @@ test('set up, use the terminal, sign out and sign in again', async ({ page }) =>
     await expect(codes).toHaveCount(10);
     recoveryCodes = await codes.allInnerTexts();
     await page.getByLabel('I have stored these codes somewhere safe').check();
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Open the desktop' }).click();
     await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
   });
 

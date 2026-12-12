@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { fetchSession, fetchSessions, revokeSession } from '../../auth/api';
+import { fetchSession, fetchSessions, revokeSession, setSessionTimeout } from '../../auth/api';
+import { formatMinutes, timeoutOptions } from '../../auth/sessionTimeout';
 import { useSignOut } from '../../auth/useSignOut';
 import { ApiError } from '../../lib/api';
 import { useTheme, type Theme } from '../../lib/theme';
 import { formatRelative } from '../../lib/time';
 import { Button } from '../../ui/Button';
+import { SelectField } from '../../ui/Field';
 import { FormError } from '../../ui/FormError';
 import styles from './Settings.module.css';
 
@@ -20,8 +22,13 @@ export function Settings() {
 }
 
 function AccountSection() {
+  const queryClient = useQueryClient();
   const session = useQuery({ queryKey: ['session'], queryFn: fetchSession });
   const signOut = useSignOut();
+  const changeTimeout = useMutation({
+    mutationFn: setSessionTimeout,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['session'] }),
+  });
   const account = session.data;
 
   return (
@@ -39,6 +46,26 @@ function AccountSection() {
           <dd>{account.role}</dd>
         </dl>
       )}
+      {account && (
+        <div className={styles.field}>
+          <SelectField
+            label="Sign out after inactivity"
+            value={account.sessionTimeoutMinutes}
+            disabled={changeTimeout.isPending}
+            onChange={(event) => {
+              changeTimeout.mutate(Number(event.target.value));
+            }}
+            hint="Applies to every session of this account. Sessions always end 24 hours after sign-in."
+          >
+            {timeoutOptions(account.sessionTimeoutMinutes).map((minutes) => (
+              <option key={minutes} value={minutes}>
+                {formatMinutes(minutes)}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      )}
+      <FormError message={changeTimeout.error ? errorText(changeTimeout.error) : undefined} />
       <FormError message={signOut.error ? errorText(signOut.error) : undefined} />
       <div>
         <Button

@@ -10,7 +10,7 @@ beforeEach(() => {
   stubMatchMedia(false);
   fakeServer({
     'GET /api/health': () => ({ status: 200, body: { status: 'ok' } }),
-    'GET /api/auth/session': () => ({ status: 200, body: { username: 'admin', linux_user: 'alice', role: 'admin' } }),
+    'GET /api/auth/session': () => ({ status: 200, body: { username: 'admin', linux_user: 'alice', role: 'admin', session_timeout_minutes: 15, session_expires_at: '2026-12-13T10:00:00Z' } }),
     'GET /api/auth/sessions': () => ({ status: 200, body: [] }),
   });
 });

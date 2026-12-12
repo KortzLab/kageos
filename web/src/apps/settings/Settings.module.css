@@ -141,3 +141,7 @@
     display: none;
   }
 }
+
+.field {
+  max-width: 320px;
+}

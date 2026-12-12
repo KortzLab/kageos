@@ -6,6 +6,10 @@ export interface Account {
   role: string;
   /** The mapped Linux user's home folder; "" if unknown. */
   home: string;
+  /** Minutes without activity that end the session. */
+  sessionTimeoutMinutes: number;
+  /** When the session ends however active it is. */
+  sessionExpiresAt: Date;
 }
 
 export interface LinuxUser {
@@ -18,6 +22,12 @@ export interface Enrolment {
   totpSecret: string;
   totpUrl: string;
   linuxUsers: LinuxUser[];
+  /** The server's host name, to show what is being set up. */
+  hostname: string;
+  /** The idle timeout to preselect, in minutes. */
+  sessionTimeoutMinutes: number;
+  /** The most a session lasts, in hours. */
+  sessionMaxHours: number;
 }
 
 function malformed(): ApiError {
@@ -33,6 +43,13 @@ function record(value: unknown): Record<string, unknown> {
 
 function text(value: unknown): string {
   if (typeof value !== 'string') {
+    throw malformed();
+  }
+  return value;
+}
+
+function count(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
     throw malformed();
   }
   return value;
@@ -65,6 +82,9 @@ export async function startSetup(token: string): Promise<Enrolment> {
       }
       return { name: text(user.name), uid: user.uid, home: text(user.home) };
     }),
+    hostname: text(body.hostname),
+    sessionTimeoutMinutes: count(body.session_timeout_minutes),
+    sessionMaxHours: count(body.session_max_hours),
   };
 }
 
@@ -74,6 +94,7 @@ export interface SetupInput {
   password: string;
   linuxUser: string;
   code: string;
+  sessionTimeoutMinutes: number;
 }
 
 /** Creates the first account and returns its recovery codes. */
@@ -85,6 +106,7 @@ export async function completeSetup(input: SetupInput): Promise<string[]> {
       password: input.password,
       linux_user: input.linuxUser,
       code: input.code,
+      session_timeout_minutes: input.sessionTimeoutMinutes,
     }),
   );
   return list(body.recovery_codes).map(text);
@@ -117,7 +139,19 @@ export async function fetchSession(): Promise<Account | null> {
     linuxUser: text(body.linux_user),
     role: text(body.role),
     home: typeof body.home === 'string' ? body.home : '',
+    sessionTimeoutMinutes: count(body.session_timeout_minutes),
+    sessionExpiresAt: date(body.session_expires_at),
   };
+}
+
+/** Tells the server the person is using the desktop, keeping the session alive. */
+export async function reportActivity(): Promise<void> {
+  await request('POST', '/api/auth/activity');
+}
+
+/** Changes how many minutes without activity end this account's sessions. */
+export async function setSessionTimeout(minutes: number): Promise<void> {
+  await request('PUT', '/api/auth/session-timeout', { minutes });
 }
 
 export async function logout(): Promise<void> {

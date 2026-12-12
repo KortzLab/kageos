@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeServer, renderWithQuery } from '../../test/render';
@@ -22,9 +22,10 @@ const sessions = [
 
 function server() {
   return fakeServer({
-    'GET /api/auth/session': () => ({ status: 200, body: { username: 'admin', linux_user: 'alice', role: 'admin' } }),
+    'GET /api/auth/session': () => ({ status: 200, body: { username: 'admin', linux_user: 'alice', role: 'admin', session_timeout_minutes: 15, session_expires_at: '2026-12-13T10:00:00Z' } }),
     'GET /api/auth/sessions': () => ({ status: 200, body: sessions }),
     'DELETE /api/auth/sessions/b': () => ({ status: 204 }),
+    'PUT /api/auth/session-timeout': () => ({ status: 204 }),
     'POST /api/auth/logout': () => ({ status: 204 }),
   });
 }
@@ -34,6 +35,19 @@ describe('Settings', () => {
     server();
     renderWithQuery(<Settings />);
     expect(await screen.findByText('alice')).toBeDefined();
+  });
+
+  it('changes when the account is signed out for inactivity', async () => {
+    const requests = server();
+    renderWithQuery(<Settings />);
+
+    const select = await screen.findByLabelText<HTMLSelectElement>('Sign out after inactivity');
+    expect(select.value).toBe('15');
+    fireEvent.change(select, { target: { value: '60' } });
+
+    await waitFor(() => {
+      expect(requests).toContainEqual({ route: 'PUT /api/auth/session-timeout', body: { minutes: 60 } });
+    });
   });
 
   it('lists sessions and revokes another browser', async () => {

@@ -1,9 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { fetchSession, fetchSetupComplete } from './auth/api';
+import { fetchSession, fetchSetupComplete, type Account } from './auth/api';
 import { AuthLayout } from './auth/AuthLayout';
 import { Login } from './auth/Login';
+import { SessionWatch, type EndReason } from './auth/SessionWatch';
+import { formatMinutes } from './auth/sessionTimeout';
+import { useSignOut } from './auth/useSignOut';
 import { SetupWizard } from './auth/SetupWizard';
 import { Desktop } from './desktop/Desktop';
 import { ApiError } from './lib/api';
@@ -16,6 +19,21 @@ export function App() {
   const [setupToken] = useState(takeSetupToken);
   const setup = useQuery({ queryKey: ['setup'], queryFn: fetchSetupComplete });
   const session = useQuery({ queryKey: ['session'], queryFn: fetchSession, enabled: setup.data === true });
+  // Why the last session ended, shown on the sign-in screen.
+  const [ended, setEnded] = useState<string | null>(null);
+  const signOut = useSignOut();
+
+  function end(account: Account, reason: EndReason) {
+    if (signOut.isPending) {
+      return;
+    }
+    setEnded(
+      reason === 'idle'
+        ? `You were signed out after ${formatMinutes(account.sessionTimeoutMinutes)} without activity.`
+        : 'Sessions last at most 24 hours. Sign in again to continue.',
+    );
+    signOut.mutate();
+  }
 
   const failed = setup.error ?? session.error;
   if (failed) {
@@ -38,9 +56,27 @@ export function App() {
     return null;
   }
   if (!session.data) {
-    return <Login />;
+    return (
+      <Login
+        notice={ended}
+        onSignedIn={() => {
+          setEnded(null);
+        }}
+      />
+    );
   }
-  return <Desktop username={session.data.username} />;
+  const account = session.data;
+  return (
+    <>
+      <Desktop username={account.username} />
+      <SessionWatch
+        account={account}
+        onEnd={(reason) => {
+          end(account, reason);
+        }}
+      />
+    </>
+  );
 }
 
 /**

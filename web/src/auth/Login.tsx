@@ -10,11 +10,20 @@ import { login } from './api';
 import { AuthLayout } from './AuthLayout';
 import styles from './forms.module.css';
 
-export function Login() {
+interface Props {
+  /** Why the previous session ended, if it ended by itself. */
+  notice?: string | null;
+  onSignedIn?: () => void;
+}
+
+export function Login({ notice, onSignedIn }: Props) {
   const queryClient = useQueryClient();
   const signIn = useMutation({
     mutationFn: login,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['session'] }),
+    onSuccess: () => {
+      onSignedIn?.();
+      return queryClient.invalidateQueries({ queryKey: ['session'] });
+    },
   });
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -29,6 +38,11 @@ export function Login() {
 
   return (
     <AuthLayout title="Sign in to KageOS">
+      {notice && (
+        <p className={styles.notice} role="status">
+          {notice}
+        </p>
+      )}
       <form className={styles.form} onSubmit={submit}>
         <FormError message={errorMessage(signIn.error)} />
         <TextField label="Username" name="username" autoComplete="username" autoCapitalize="none" required autoFocus />

@@ -17,7 +17,7 @@ function entry(name: string, type: 'file' | 'dir', dir = '/home/alice') {
 
 function setup(state: unknown = { path: '/home/alice' }) {
   const requests = fakeServer({
-    'GET /api/auth/session': () => ({ status: 200, body: { username: 'admin', linux_user: 'alice', role: 'admin', home: '/home/alice' } }),
+    'GET /api/auth/session': () => ({ status: 200, body: { username: 'admin', linux_user: 'alice', role: 'admin', home: '/home/alice', session_timeout_minutes: 15, session_expires_at: '2026-12-13T10:00:00Z' } }),
     'GET /api/files/list?path=%2Fhome%2Falice': () => ({
       status: 200,
       body: { path: '/home/alice', entries: [entry('site', 'dir'), entry('notes.txt', 'file'), entry('photo.png', 'file')], truncated: false },
