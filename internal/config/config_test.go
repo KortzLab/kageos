@@ -41,6 +41,9 @@ absolute_timeout = "12h"
 
 [terminal]
 idle_timeout = "4h"
+
+[files]
+max_upload_bytes = 1048576
 `,
 			want: func(c *Config) {
 				c.Listen = "127.0.0.1:8443"
@@ -49,6 +52,7 @@ idle_timeout = "4h"
 				c.TLS = TLS{CertFile: "/etc/kageos/cert.pem", KeyFile: "/etc/kageos/key.pem"}
 				c.Session = Session{IdleTimeout: Duration{30 * time.Minute}, AbsoluteTimeout: Duration{12 * time.Hour}}
 				c.Terminal = Terminal{IdleTimeout: Duration{4 * time.Hour}}
+				c.Files = Files{MaxUploadBytes: 1 << 20}
 			},
 		},
 		{
@@ -132,6 +136,11 @@ idle_timeout = "4h"
 			name:    "terminal idle timeout too short",
 			env:     map[string]string{"KAGEOS_TERMINAL_IDLE_TIMEOUT": "10s"},
 			wantErr: "terminal.idle_timeout must be at least 1m",
+		},
+		{
+			name:    "zero upload limit",
+			file:    "[files]\nmax_upload_bytes = 0\n",
+			wantErr: "files.max_upload_bytes must be positive",
 		},
 		{
 			name:    "certificate without key",

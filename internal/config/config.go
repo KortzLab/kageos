@@ -31,6 +31,13 @@ type Config struct {
 	TLS      TLS      `toml:"tls"`
 	Session  Session  `toml:"session"`
 	Terminal Terminal `toml:"terminal"`
+	Files    Files    `toml:"files"`
+}
+
+// Files configures the file manager.
+type Files struct {
+	// MaxUploadBytes is the largest file that may be uploaded.
+	MaxUploadBytes int64 `toml:"max_upload_bytes"`
 }
 
 // Log configures structured logging.
@@ -88,6 +95,7 @@ func Default() Config {
 			AbsoluteTimeout: Duration{24 * time.Hour},
 		},
 		Terminal: Terminal{IdleTimeout: Duration{24 * time.Hour}},
+		Files:    Files{MaxUploadBytes: 10 << 30},
 	}
 }
 
@@ -187,6 +195,9 @@ func (c Config) validate() error {
 	}
 	if c.Session.AbsoluteTimeout.Duration < c.Session.IdleTimeout.Duration {
 		return errors.New("session.absolute_timeout must not be shorter than session.idle_timeout")
+	}
+	if c.Files.MaxUploadBytes < 1 {
+		return errors.New("files.max_upload_bytes must be positive")
 	}
 	if c.Terminal.IdleTimeout.Duration < time.Minute {
 		return errors.New("terminal.idle_timeout must be at least 1m")

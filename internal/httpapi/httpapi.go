@@ -17,6 +17,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/kageos/kageos/internal/auth"
+	"github.com/kageos/kageos/internal/files"
 	"github.com/kageos/kageos/internal/stream"
 	"github.com/kageos/kageos/internal/terminal"
 )
@@ -38,8 +39,12 @@ type Options struct {
 	Terminal *terminal.Manager
 	Snippets *terminal.Snippets
 	Stream   *stream.Hub
-	Static   fs.FS // the built frontend
-	Log      *slog.Logger
+	Files    *files.Client
+	Uploads  *files.Uploads
+	// MaxUpload is the largest file that may be uploaded, in bytes.
+	MaxUpload int64
+	Static    fs.FS // the built frontend
+	Log       *slog.Logger
 	// SessionRecheck is how often open terminals re-validate the panel
 	// session behind them. Zero means once a minute.
 	SessionRecheck time.Duration
@@ -81,6 +86,7 @@ func New(o Options) http.Handler {
 	mux.HandleFunc("GET /api/stream", a.requireSession(a.streamUpdates))
 	mux.HandleFunc("POST /api/processes/{pid}/signal", a.requireSession(a.signalProcess))
 	mux.HandleFunc("POST /api/processes/{pid}/nice", a.requireSession(a.reniceProcess))
+	a.registerFileRoutes(mux)
 	mux.HandleFunc("GET /api/terminal/snippets", a.requireSession(a.listSnippets))
 	mux.HandleFunc("POST /api/terminal/snippets", a.requireSession(a.addSnippet))
 	mux.HandleFunc("DELETE /api/terminal/snippets/{id}", a.requireSession(a.deleteSnippet))

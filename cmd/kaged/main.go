@@ -96,6 +96,13 @@ func run(configPath string) error {
 		LinuxUsers:      sysusers.Mappable,
 	})
 
+	fileClient, err := files.NewClient()
+	if err != nil {
+		return err
+	}
+	uploads := files.NewUploads()
+	go every(ctx, time.Hour, func() { httpapi.PruneUploads(ctx, uploads, fileClient, log) })
+
 	terminals := terminal.NewManager(cfg.Terminal.IdleTimeout.Duration, log)
 	terminalsDone := make(chan struct{})
 	go func() {
@@ -114,13 +121,16 @@ func run(configPath string) error {
 
 	srv := &http.Server{
 		Handler: httpapi.New(httpapi.Options{
-			DB:       db,
-			Auth:     authSvc,
-			Terminal: terminals,
-			Snippets: &terminal.Snippets{DB: db, Now: time.Now},
-			Stream:   newStreamHub(log),
-			Static:   static,
-			Log:      log,
+			DB:        db,
+			Auth:      authSvc,
+			Terminal:  terminals,
+			Snippets:  &terminal.Snippets{DB: db, Now: time.Now},
+			Stream:    newStreamHub(log),
+			Files:     fileClient,
+			Uploads:   uploads,
+			MaxUpload: cfg.Files.MaxUploadBytes,
+			Static:    static,
+			Log:       log,
 		}),
 		TLSConfig: &tls.Config{
 			MinVersion:   tls.VersionTLS12,
@@ -141,7 +151,7 @@ func run(configPath string) error {
 	if err := announceSetup(ctx, authSvc, log, hostname, ln.Addr()); err != nil {
 		return err
 	}
-	go pruneSessions(ctx, authSvc, log)
+	go every(ctx, time.Hour, func() { pruneSessions(ctx, authSvc, log) })
 
 	select {
 	case err := <-serveErr:
@@ -180,20 +190,25 @@ func announceSetup(ctx context.Context, svc *auth.Service, log *slog.Logger, hos
 	return nil
 }
 
-func pruneSessions(ctx context.Context, svc *auth.Service, log *slog.Logger) {
-	ticker := time.NewTicker(time.Hour)
+// every runs fn each interval until ctx is cancelled.
+func every(ctx context.Context, interval time.Duration, fn func()) {
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if n, err := svc.PruneSessions(ctx); err != nil {
-				log.Error("prune sessions", "err", err)
-			} else if n > 0 {
-				log.Debug("pruned expired sessions", "count", n)
-			}
+			fn()
 		}
+	}
+}
+
+func pruneSessions(ctx context.Context, svc *auth.Service, log *slog.Logger) {
+	if n, err := svc.PruneSessions(ctx); err != nil {
+		log.Error("prune sessions", "err", err)
+	} else if n > 0 {
+		log.Debug("pruned expired sessions", "count", n)
 	}
 }
 

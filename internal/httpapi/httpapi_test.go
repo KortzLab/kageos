@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/user"
 	"path/filepath"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kageos/kageos/internal/auth"
+	"github.com/kageos/kageos/internal/files"
 	"github.com/kageos/kageos/internal/secrets"
 	"github.com/kageos/kageos/internal/store"
 	"github.com/kageos/kageos/internal/stream"
@@ -103,6 +105,9 @@ func newTestServer(t *testing.T) testServer {
 		Terminal:       terminal.NewManager(time.Hour, log),
 		Snippets:       &terminal.Snippets{DB: db, Now: c.now},
 		Stream:         testHub(log),
+		Files:          &files.Client{Exe: os.Args[0]},
+		Uploads:        files.NewUploads(),
+		MaxUpload:      1 << 20,
 		SessionRecheck: 50 * time.Millisecond,
 	})
 	return testServer{h: h, db: db, clock: c, auth: svc}
