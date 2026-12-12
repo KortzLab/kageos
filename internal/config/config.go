@@ -56,9 +56,12 @@ type TLS struct {
 
 // Session sets how long a browser session lasts.
 type Session struct {
-	// IdleTimeout ends a session after this long without a request.
+	// IdleTimeout is the idle timeout setup preselects for a new account,
+	// which can choose another. A session ends after its account's idle
+	// timeout without activity.
 	IdleTimeout Duration `toml:"idle_timeout"`
-	// AbsoluteTimeout ends a session this long after sign-in, however active.
+	// AbsoluteTimeout ends a session this long after sign-in, however
+	// active. At most 24 hours.
 	AbsoluteTimeout Duration `toml:"absolute_timeout"`
 }
 
@@ -91,7 +94,7 @@ func Default() Config {
 		DataDir: "/var/lib/kageos",
 		Log:     Log{Level: slog.LevelInfo, Format: "json"},
 		Session: Session{
-			IdleTimeout:     Duration{2 * time.Hour},
+			IdleTimeout:     Duration{15 * time.Minute},
 			AbsoluteTimeout: Duration{24 * time.Hour},
 		},
 		Terminal: Terminal{IdleTimeout: Duration{24 * time.Hour}},
@@ -190,8 +193,11 @@ func (c Config) validate() error {
 	if (c.TLS.CertFile == "") != (c.TLS.KeyFile == "") {
 		return errors.New("tls.cert_file and tls.key_file must be set together")
 	}
-	if c.Session.IdleTimeout.Duration < time.Minute {
-		return errors.New("session.idle_timeout must be at least 1m")
+	if c.Session.IdleTimeout.Duration < 5*time.Minute || c.Session.IdleTimeout.Duration%time.Minute != 0 {
+		return errors.New("session.idle_timeout must be whole minutes, at least 5m")
+	}
+	if c.Session.AbsoluteTimeout.Duration > 24*time.Hour {
+		return errors.New("session.absolute_timeout must be at most 24h")
 	}
 	if c.Session.AbsoluteTimeout.Duration < c.Session.IdleTimeout.Duration {
 		return errors.New("session.absolute_timeout must not be shorter than session.idle_timeout")

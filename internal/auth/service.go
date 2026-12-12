@@ -28,10 +28,6 @@ const (
 	// doubling with every further failure up to maxLockout.
 	lockoutThreshold = 5
 	maxLockout       = time.Hour
-
-	// last_seen_at is written at most this often per session, so normal use
-	// does not turn every request into a database write.
-	touchInterval = time.Minute
 )
 
 var (
@@ -74,7 +70,29 @@ func New(o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.AbsoluteTimeout <= 0 || o.AbsoluteTimeout > MaxSessionLength {
+		o.AbsoluteTimeout = MaxSessionLength
+	}
+	if o.IdleTimeout < MinIdleTimeout || o.IdleTimeout > o.AbsoluteTimeout {
+		o.IdleTimeout = DefaultIdleTimeout
+	}
 	return &Service{Options: o}
+}
+
+// Session lengths. A session ends after its account's idle timeout without
+// activity, and in any case MaxSessionLength after sign-in.
+const (
+	MinIdleTimeout     = 5 * time.Minute
+	DefaultIdleTimeout = 15 * time.Minute
+	MaxSessionLength   = 24 * time.Hour
+)
+
+// validIdleTimeout checks an idle timeout chosen by a person.
+func validIdleTimeout(d time.Duration) error {
+	if d < MinIdleTimeout || d > MaxSessionLength || d%time.Minute != 0 {
+		return &ValidationError{Field: "session_timeout", Message: "Choose between 5 minutes and 24 hours."}
+	}
+	return nil
 }
 
 // Client identifies where a sign-in comes from, for the session list.
@@ -114,6 +132,8 @@ type Enrolment struct {
 	TOTPSecret string
 	TOTPURL    string
 	LinuxUsers []sysusers.User
+	// IdleTimeout is the idle timeout preselected for the new account.
+	IdleTimeout time.Duration
 }
 
 // StartSetup checks the setup token and creates the TOTP secret the first
@@ -143,7 +163,7 @@ func (s *Service) StartSetup(ctx context.Context, token string) (Enrolment, erro
 	if err != nil {
 		return Enrolment{}, err
 	}
-	return Enrolment{TOTPSecret: key.Secret(), TOTPURL: key.URL(), LinuxUsers: users}, nil
+	return Enrolment{TOTPSecret: key.Secret(), TOTPURL: key.URL(), LinuxUsers: users, IdleTimeout: s.IdleTimeout}, nil
 }
 
 // setupToken returns the stored hash of a valid, unexpired setup token and
@@ -172,6 +192,9 @@ type SetupInput struct {
 	Password  string
 	LinuxUser string
 	Code      string
+	// IdleTimeout is how long the account's sessions may go without
+	// activity; zero means the configured default.
+	IdleTimeout time.Duration
 }
 
 // CompleteSetup creates the first admin account, uses up the setup token
@@ -182,6 +205,12 @@ func (s *Service) CompleteSetup(ctx context.Context, in SetupInput, c Client) (s
 		return "", nil, &ValidationError{Field: "username", Message: "Use 2 to 32 lower-case letters, digits, dashes or underscores, starting with a letter."}
 	}
 	if err := validatePassword(in.Password); err != nil {
+		return "", nil, err
+	}
+	if in.IdleTimeout == 0 {
+		in.IdleTimeout = s.IdleTimeout
+	}
+	if err := validIdleTimeout(in.IdleTimeout); err != nil {
 		return "", nil, err
 	}
 	users, err := s.LinuxUsers()
@@ -224,9 +253,9 @@ func (s *Service) CompleteSetup(ctx context.Context, in SetupInput, c Client) (s
 		}
 		var accountID int64
 		err = tx.QueryRowContext(ctx, `
-			INSERT INTO accounts (username, password_hash, linux_user, role, totp_secret, totp_last_step, created_at)
-			VALUES (?, ?, ?, 'admin', ?, ?, ?) RETURNING id`,
-			in.Username, passwordHash, in.LinuxUser, sealedSecret, step, now.Unix()).Scan(&accountID)
+			INSERT INTO accounts (username, password_hash, linux_user, role, totp_secret, totp_last_step, created_at, session_idle_seconds)
+			VALUES (?, ?, ?, 'admin', ?, ?, ?, ?) RETURNING id`,
+			in.Username, passwordHash, in.LinuxUser, sealedSecret, step, now.Unix(), int64(in.IdleTimeout/time.Second)).Scan(&accountID)
 		if err != nil {
 			return err
 		}
@@ -378,21 +407,27 @@ type Session struct {
 	Username  string
 	LinuxUser string
 	Role      string
+	// IdleTimeout ends the session after this long without activity.
+	IdleTimeout time.Duration
+	// ExpiresAt is when the session ends however active it is.
+	ExpiresAt time.Time
 }
 
 // Authenticate returns the session for a cookie token. Sessions past their
-// idle or absolute timeout are deleted.
+// idle or absolute timeout are deleted. It does not count as activity:
+// background requests such as the live streams check a session without
+// keeping it alive. Touch records activity.
 func (s *Service) Authenticate(ctx context.Context, token string) (Session, error) {
 	hash := sha256.Sum256([]byte(token))
 	var (
-		sess                Session
-		createdAt, lastSeen int64
+		sess                      Session
+		createdAt, lastSeen, idle int64
 	)
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT s.id, s.account_id, a.username, a.linux_user, a.role, s.created_at, s.last_seen_at
+		SELECT s.id, s.account_id, a.username, a.linux_user, a.role, s.created_at, s.last_seen_at, a.session_idle_seconds
 		FROM sessions s JOIN accounts a ON a.id = s.account_id
 		WHERE s.token_hash = ?`, hash[:]).
-		Scan(&sess.ID, &sess.AccountID, &sess.Username, &sess.LinuxUser, &sess.Role, &createdAt, &lastSeen)
+		Scan(&sess.ID, &sess.AccountID, &sess.Username, &sess.LinuxUser, &sess.Role, &createdAt, &lastSeen, &idle)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNoSession
 	}
@@ -401,18 +436,31 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 	}
 
 	now := s.Now()
-	if now.Sub(time.Unix(lastSeen, 0)) > s.IdleTimeout || now.Sub(time.Unix(createdAt, 0)) > s.AbsoluteTimeout {
+	sess.IdleTimeout = time.Duration(idle) * time.Second
+	sess.ExpiresAt = time.Unix(createdAt, 0).Add(s.AbsoluteTimeout)
+	if now.Sub(time.Unix(lastSeen, 0)) > sess.IdleTimeout || now.After(sess.ExpiresAt) {
 		if _, err := s.DB.ExecContext(ctx, "DELETE FROM sessions WHERE id = ?", sess.ID); err != nil {
 			return Session{}, err
 		}
 		return Session{}, ErrNoSession
 	}
-	if now.Sub(time.Unix(lastSeen, 0)) >= touchInterval {
-		if _, err := s.DB.ExecContext(ctx, "UPDATE sessions SET last_seen_at = ? WHERE id = ?", now.Unix(), sess.ID); err != nil {
-			return Session{}, err
-		}
-	}
 	return sess, nil
+}
+
+// Touch records activity in a session, restarting its idle timeout.
+func (s *Service) Touch(ctx context.Context, sess Session) error {
+	_, err := s.DB.ExecContext(ctx, "UPDATE sessions SET last_seen_at = ? WHERE id = ?", s.Now().Unix(), sess.ID)
+	return err
+}
+
+// SetIdleTimeout changes how long the account's sessions may go without
+// activity. It applies to its current sessions too.
+func (s *Service) SetIdleTimeout(ctx context.Context, accountID int64, d time.Duration) error {
+	if err := validIdleTimeout(d); err != nil {
+		return err
+	}
+	_, err := s.DB.ExecContext(ctx, "UPDATE accounts SET session_idle_seconds = ? WHERE id = ?", int64(d/time.Second), accountID)
+	return err
 }
 
 // Logout ends the session with the given cookie token.
@@ -435,10 +483,11 @@ type SessionInfo struct {
 func (s *Service) Sessions(ctx context.Context, accountID int64) ([]SessionInfo, error) {
 	now := s.Now()
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT id, created_at, last_seen_at, ip, user_agent FROM sessions
-		WHERE account_id = ? AND last_seen_at > ? AND created_at > ?
-		ORDER BY last_seen_at DESC`,
-		accountID, now.Add(-s.IdleTimeout).Unix(), now.Add(-s.AbsoluteTimeout).Unix())
+		SELECT s.id, s.created_at, s.last_seen_at, s.ip, s.user_agent
+		FROM sessions s JOIN accounts a ON a.id = s.account_id
+		WHERE s.account_id = ? AND s.last_seen_at >= ? - a.session_idle_seconds AND s.created_at > ?
+		ORDER BY s.last_seen_at DESC`,
+		accountID, now.Unix(), now.Add(-s.AbsoluteTimeout).Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -469,8 +518,10 @@ func (s *Service) RevokeSession(ctx context.Context, accountID int64, id string)
 // PruneSessions deletes sessions past either timeout and returns how many.
 func (s *Service) PruneSessions(ctx context.Context) (int64, error) {
 	now := s.Now()
-	res, err := s.DB.ExecContext(ctx, "DELETE FROM sessions WHERE last_seen_at <= ? OR created_at <= ?",
-		now.Add(-s.IdleTimeout).Unix(), now.Add(-s.AbsoluteTimeout).Unix())
+	res, err := s.DB.ExecContext(ctx, `
+		DELETE FROM sessions WHERE created_at <= ?
+			OR last_seen_at < ? - (SELECT session_idle_seconds FROM accounts a WHERE a.id = sessions.account_id)`,
+		now.Add(-s.AbsoluteTimeout).Unix(), now.Unix())
 	if err != nil {
 		return 0, err
 	}

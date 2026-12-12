@@ -77,6 +77,8 @@ func New(o Options) http.Handler {
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("GET /api/auth/session", a.requireSession(a.session))
 	mux.HandleFunc("GET /api/auth/sessions", a.requireSession(a.sessions))
+	mux.HandleFunc("POST /api/auth/activity", a.requireSession(a.activity))
+	mux.HandleFunc("PUT /api/auth/session-timeout", a.requireSession(a.setSessionTimeout))
 	mux.HandleFunc("DELETE /api/auth/sessions/{id}", a.requireSession(a.revokeSession))
 
 	mux.HandleFunc("POST /api/terminal/sessions", a.requireSession(a.startTerminal))

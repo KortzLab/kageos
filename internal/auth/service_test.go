@@ -318,18 +318,34 @@ func TestSessionTimeouts(t *testing.T) {
 		return token
 	}
 
-	t.Run("idle", func(t *testing.T) {
+	t.Run("checking is not activity", func(t *testing.T) {
 		token := login()
 		f.clock.advance(2*time.Hour - time.Minute)
 		if _, err := f.svc.Authenticate(f.ctx, token); err != nil {
 			t.Fatalf("Authenticate() within idle timeout error = %v", err)
 		}
-		// The request above counted as activity.
+		// Background requests check the session but do not keep it alive.
+		f.clock.advance(2 * time.Minute)
+		if _, err := f.svc.Authenticate(f.ctx, token); !errors.Is(err, ErrNoSession) {
+			t.Errorf("Authenticate() after idle timeout error = %v, want ErrNoSession", err)
+		}
+	})
+
+	t.Run("activity", func(t *testing.T) {
+		token := login()
+		f.clock.advance(2*time.Hour - time.Minute)
+		sess, err := f.svc.Authenticate(f.ctx, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.svc.Touch(f.ctx, sess); err != nil {
+			t.Fatal(err)
+		}
 		f.clock.advance(2*time.Hour - time.Minute)
 		if _, err := f.svc.Authenticate(f.ctx, token); err != nil {
 			t.Fatalf("Authenticate() after activity error = %v", err)
 		}
-		f.clock.advance(2*time.Hour + time.Second)
+		f.clock.advance(2 * time.Minute)
 		if _, err := f.svc.Authenticate(f.ctx, token); !errors.Is(err, ErrNoSession) {
 			t.Errorf("Authenticate() after idle timeout error = %v, want ErrNoSession", err)
 		}
@@ -339,8 +355,12 @@ func TestSessionTimeouts(t *testing.T) {
 		token := login()
 		for range 24 {
 			f.clock.advance(time.Hour)
-			if _, err := f.svc.Authenticate(f.ctx, token); err != nil {
+			sess, err := f.svc.Authenticate(f.ctx, token)
+			if err != nil {
 				t.Fatalf("Authenticate() error = %v", err)
+			}
+			if err := f.svc.Touch(f.ctx, sess); err != nil {
+				t.Fatal(err)
 			}
 		}
 		f.clock.advance(time.Second)
@@ -416,5 +436,62 @@ func TestPruneSessions(t *testing.T) {
 	f.clock.advance(2*time.Hour + time.Minute)
 	if n, err := f.svc.PruneSessions(f.ctx); err != nil || n != 1 {
 		t.Errorf("PruneSessions() = %d, %v; want 1", n, err)
+	}
+}
+
+func TestIdleTimeoutChoice(t *testing.T) {
+	f := newFixture(t)
+	token, err := f.svc.PrepareSetup(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrolment, err := f.svc.StartSetup(f.ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if enrolment.IdleTimeout != 2*time.Hour {
+		t.Errorf("Enrolment.IdleTimeout = %v, want the configured 2h", enrolment.IdleTimeout)
+	}
+	in := SetupInput{
+		Token: token, Username: "admin", Password: "correct horse battery",
+		LinuxUser: "alice", Code: f.code(t, enrolment.TOTPSecret),
+	}
+	var verr *ValidationError
+	for _, bad := range []time.Duration{4 * time.Minute, 25 * time.Hour, 90 * time.Second} {
+		in.IdleTimeout = bad
+		if _, _, err := f.svc.CompleteSetup(f.ctx, in, f.client); !errors.As(err, &verr) || verr.Field != "session_timeout" {
+			t.Errorf("CompleteSetup(idle %v) error = %v, want a session_timeout error", bad, err)
+		}
+	}
+	in.IdleTimeout = 15 * time.Minute
+	session, _, err := f.svc.CompleteSetup(f.ctx, in, f.client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := f.svc.Authenticate(f.ctx, session)
+	if err != nil || sess.IdleTimeout != 15*time.Minute || !sess.ExpiresAt.Equal(f.clock.now().Add(24*time.Hour)) {
+		t.Fatalf("Authenticate() = %+v, %v", sess, err)
+	}
+
+	// Changing it applies to the current session.
+	if err := f.svc.SetIdleTimeout(f.ctx, sess.AccountID, time.Minute); !errors.As(err, &verr) {
+		t.Errorf("SetIdleTimeout(1m) error = %v", err)
+	}
+	if err := f.svc.SetIdleTimeout(f.ctx, sess.AccountID, 5*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	f.clock.advance(5*time.Minute + time.Second)
+	if _, err := f.svc.Authenticate(f.ctx, session); !errors.Is(err, ErrNoSession) {
+		t.Errorf("Authenticate() after the new idle timeout error = %v, want ErrNoSession", err)
+	}
+	if n, err := f.svc.PruneSessions(f.ctx); err != nil || n != 0 {
+		t.Errorf("PruneSessions() = %d, %v; the expired session was already removed", n, err)
+	}
+}
+
+func TestSessionLengthIsCapped(t *testing.T) {
+	svc := New(Options{AbsoluteTimeout: 72 * time.Hour, IdleTimeout: time.Minute})
+	if svc.AbsoluteTimeout != MaxSessionLength || svc.IdleTimeout != DefaultIdleTimeout {
+		t.Errorf("New() timeouts = %v, %v; want %v, %v", svc.AbsoluteTimeout, svc.IdleTimeout, MaxSessionLength, DefaultIdleTimeout)
 	}
 }

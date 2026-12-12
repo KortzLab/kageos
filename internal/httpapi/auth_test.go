@@ -93,9 +93,9 @@ func runSetup(t *testing.T, s *session, token string, now time.Time) setupResult
 		t.Fatalf("setup/start = %+v", start)
 	}
 
-	rec = s.send(http.MethodPost, "/api/setup/complete", map[string]string{
+	rec = s.send(http.MethodPost, "/api/setup/complete", map[string]any{
 		"token": token, "username": "admin", "password": "correct horse battery",
-		"linux_user": "alice", "code": totpCode(t, start.Secret, now),
+		"linux_user": "alice", "code": totpCode(t, start.Secret, now), "session_timeout_minutes": 30,
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("setup/complete status = %d: %s", rec.Code, rec.Body)
@@ -136,8 +136,14 @@ func TestSetupAndSignIn(t *testing.T) {
 		t.Fatalf("session after setup status = %d", rec.Code)
 	}
 	// alice is not a real user in the test environment, so she has no home.
-	if got := decode[accountResponse](t, rec); got != (accountResponse{Username: "admin", LinuxUser: "alice", Role: "admin"}) {
-		t.Errorf("session = %+v", got)
+	// Setup chose a 30-minute idle timeout; the session ends 24 hours after
+	// it began however active.
+	want := accountResponse{
+		Username: "admin", LinuxUser: "alice", Role: "admin",
+		SessionTimeout: 30, SessionExpiresAt: c.now().Add(24 * time.Hour),
+	}
+	if got := decode[accountResponse](t, rec); got != want {
+		t.Errorf("session = %+v, want %+v", got, want)
 	}
 	rec = browser.send(http.MethodGet, "/api/setup", nil)
 	if got := decode[map[string]bool](t, rec); !got["complete"] {
@@ -330,5 +336,41 @@ func TestSignInRateLimit(t *testing.T) {
 	// Other addresses are not affected.
 	if code := attempt(&session{t: t, h: h, ip: "192.0.2.10"}); code != http.StatusUnauthorized {
 		t.Errorf("other address status = %d, want 401", code)
+	}
+}
+
+func TestSessionActivityAndTimeout(t *testing.T) {
+	srv := newTestServer(t)
+	token, err := srv.auth.PrepareSetup(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	browser := &session{t: t, h: srv.h, ip: "192.0.2.10"}
+	runSetup(t, browser, token, srv.clock.now())
+
+	// Out of range is refused; in range applies at once.
+	if rec := browser.send(http.MethodPut, "/api/auth/session-timeout", map[string]int{"minutes": 2}); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("session-timeout 2 minutes status = %d, want 422", rec.Code)
+	}
+	if rec := browser.send(http.MethodPut, "/api/auth/session-timeout", map[string]int{"minutes": 10}); rec.Code != http.StatusNoContent {
+		t.Fatalf("session-timeout 10 minutes status = %d", rec.Code)
+	}
+
+	// Ordinary requests check the session without keeping it alive;
+	// reported activity does.
+	srv.clock.t = srv.clock.t.Add(9 * time.Minute)
+	if rec := browser.send(http.MethodGet, "/api/auth/session", nil); rec.Code != http.StatusOK {
+		t.Fatalf("session after 9 minutes status = %d", rec.Code)
+	}
+	if rec := browser.send(http.MethodPost, "/api/auth/activity", nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("activity status = %d", rec.Code)
+	}
+	srv.clock.t = srv.clock.t.Add(9 * time.Minute)
+	if rec := browser.send(http.MethodGet, "/api/auth/session", nil); rec.Code != http.StatusOK {
+		t.Fatalf("session 9 minutes after activity status = %d", rec.Code)
+	}
+	srv.clock.t = srv.clock.t.Add(2 * time.Minute)
+	if rec := browser.send(http.MethodGet, "/api/auth/session", nil); rec.Code != http.StatusUnauthorized {
+		t.Errorf("session 11 minutes after activity status = %d, want 401", rec.Code)
 	}
 }

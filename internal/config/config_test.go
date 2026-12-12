@@ -125,12 +125,17 @@ max_upload_bytes = 1048576
 		{
 			name:    "idle timeout too short",
 			env:     map[string]string{"KAGEOS_SESSION_IDLE_TIMEOUT": "30s"},
-			wantErr: "at least 1m",
+			wantErr: "at least 5m",
 		},
 		{
 			name:    "absolute shorter than idle",
-			env:     map[string]string{"KAGEOS_SESSION_ABSOLUTE_TIMEOUT": "1h"},
+			env:     map[string]string{"KAGEOS_SESSION_IDLE_TIMEOUT": "2h", "KAGEOS_SESSION_ABSOLUTE_TIMEOUT": "1h"},
 			wantErr: "must not be shorter",
+		},
+		{
+			name:    "absolute longer than a day",
+			env:     map[string]string{"KAGEOS_SESSION_ABSOLUTE_TIMEOUT": "48h"},
+			wantErr: "at most 24h",
 		},
 		{
 			name:    "terminal idle timeout too short",

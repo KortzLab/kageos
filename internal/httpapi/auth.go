@@ -46,6 +46,10 @@ type accountResponse struct {
 	// Home is the mapped Linux user's home folder, where the file manager
 	// opens; empty if the user no longer exists.
 	Home string `json:"home"`
+	// SessionTimeout is how many minutes without activity end the session,
+	// and SessionExpiresAt when it ends regardless.
+	SessionTimeout   int       `json:"session_timeout_minutes"`
+	SessionExpiresAt time.Time `json:"session_expires_at"`
 }
 
 func (a *api) setupStatus(w http.ResponseWriter, r *http.Request) {
@@ -79,24 +83,31 @@ func (a *api) setupStart(w http.ResponseWriter, r *http.Request) {
 		users = append(users, linuxUser{Name: u.Name, UID: u.UID, Home: u.Home})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"totp_secret": enrolment.TOTPSecret,
-		"totp_url":    enrolment.TOTPURL,
-		"linux_users": users,
+		"totp_secret":             enrolment.TOTPSecret,
+		"totp_url":                enrolment.TOTPURL,
+		"linux_users":             users,
+		"hostname":                a.Auth.Hostname,
+		"session_timeout_minutes": int(enrolment.IdleTimeout / time.Minute),
+		"session_max_hours":       int(a.Auth.AbsoluteTimeout / time.Hour),
 	})
 }
 
 func (a *api) setupComplete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Token     string `json:"token"`
-		Username  string `json:"username"`
-		Password  string `json:"password"`
-		LinuxUser string `json:"linux_user"`
-		Code      string `json:"code"`
+		Token          string `json:"token"`
+		Username       string `json:"username"`
+		Password       string `json:"password"`
+		LinuxUser      string `json:"linux_user"`
+		Code           string `json:"code"`
+		SessionTimeout int    `json:"session_timeout_minutes"`
 	}
 	if decodeJSON(w, r, &req) != nil {
 		return
 	}
-	token, codes, err := a.Auth.CompleteSetup(r.Context(), auth.SetupInput(req), client(r))
+	token, codes, err := a.Auth.CompleteSetup(r.Context(), auth.SetupInput{
+		Token: req.Token, Username: req.Username, Password: req.Password, LinuxUser: req.LinuxUser, Code: req.Code,
+		IdleTimeout: time.Duration(req.SessionTimeout) * time.Minute,
+	}, client(r))
 	if err != nil {
 		a.writeServiceError(w, r, err)
 		return
@@ -155,11 +166,39 @@ func (a *api) requireSession(next func(http.ResponseWriter, *http.Request, auth.
 }
 
 func (a *api) session(w http.ResponseWriter, _ *http.Request, sess auth.Session) {
-	resp := accountResponse{Username: sess.Username, LinuxUser: sess.LinuxUser, Role: sess.Role}
+	resp := accountResponse{
+		Username: sess.Username, LinuxUser: sess.LinuxUser, Role: sess.Role,
+		SessionTimeout: int(sess.IdleTimeout / time.Minute), SessionExpiresAt: sess.ExpiresAt.UTC(),
+	}
 	if u, err := sysusers.Lookup(sess.LinuxUser); err == nil {
 		resp.Home = u.Home
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// activity records that the person is using the desktop. The browser
+// calls it at most once a minute while there are keys, clicks or scrolling;
+// other requests do not keep a session alive.
+func (a *api) activity(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	if err := a.Auth.Touch(r.Context(), sess); err != nil {
+		a.writeServiceError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) setSessionTimeout(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+	var req struct {
+		Minutes int `json:"minutes"`
+	}
+	if decodeJSON(w, r, &req) != nil {
+		return
+	}
+	if err := a.Auth.SetIdleTimeout(r.Context(), sess.AccountID, time.Duration(req.Minutes)*time.Minute); err != nil {
+		a.writeServiceError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *api) sessions(w http.ResponseWriter, r *http.Request, sess auth.Session) {
