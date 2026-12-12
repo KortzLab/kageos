@@ -39,6 +39,8 @@ It prints every command before running it. In order, it:
 6. Installs `/etc/systemd/system/kaged.service`, then enables and starts it.
 7. Waits for the service to answer and prints the setup link.
 
+The output is plain text when it is not a terminal or `NO_COLOR` is set.
+
 It does not change firewall rules. Allow TCP port 7443, or the port you
 chose, in every firewall in front of the server. On cloud servers that
 includes the provider's firewall (security groups, VPC firewall rules),
