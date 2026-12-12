@@ -46,9 +46,24 @@ func startSh(t *testing.T, m *Manager, accountID int64, script string) *Session 
 }
 
 // readUntil collects output from a until it contains want.
-func readUntil(t *testing.T, a *Attachment, want string) string {
+func readUntil(t *testing.T, a *Attachment, want string) {
+	t.Helper()
+	readOn(t, a, nil, want)
+}
+
+// attachAndRead attaches and waits for want, counting what the session
+// printed before the attachment. A shell that prints on its own may do so
+// before Attach, and then that output is only in the replay.
+func attachAndRead(t *testing.T, s *Session, want string) (*Attachment, string) {
+	t.Helper()
+	replay, a := s.Attach()
+	return a, readOn(t, a, replay, want)
+}
+
+func readOn(t *testing.T, a *Attachment, start []byte, want string) string {
 	t.Helper()
 	var got bytes.Buffer
+	got.Write(start)
 	deadline := time.After(wait)
 	for !strings.Contains(got.String(), want) {
 		select {
@@ -125,8 +140,7 @@ func TestReattachReplaysOutput(t *testing.T) {
 	m := newTestManager()
 	s := startSh(t, m, 1, "echo before; read go; echo after; read stop")
 
-	_, a := s.Attach()
-	readUntil(t, a, "before")
+	a, _ := attachAndRead(t, s, "before")
 
 	// A second browser takes over: the first attachment ends, and the new
 	// one starts with what was already printed.
@@ -231,9 +245,7 @@ func TestShellRunsAsMappedUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer terminate(s)
-	_, a := s.Attach()
-
-	out := readUntil(t, a, "path=")
+	_, out := attachAndRead(t, s, "path=")
 	for _, want := range []string{"uid=65534", "gid=65534", "home=" + nobody.Home, "path=" + defaultPath} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output %q does not contain %q", out, want)
