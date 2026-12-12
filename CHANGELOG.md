@@ -7,6 +7,20 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
+### Added
+
+- `--host` option for the installer, to put a public address or domain in the setup
+  link.
+
+### Fixed
+
+- The setup link no longer uses a private address when the server has a public one.
+  On servers that only have private addresses, such as cloud servers behind NAT, the
+  installer and `kage setup-link` now say so and explain how to pass the public
+  address.
+
 ## [0.1.0] - 2026-12-12
 
 The first release.
@@ -35,5 +49,6 @@ The first release.
 - `kage` command for status, a new setup link, password and two-factor resets, logs,
   updates and uninstalling.
 
-[Unreleased]: https://github.com/KortzLab/kageos/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/KortzLab/kageos/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/KortzLab/kageos/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/KortzLab/kageos/releases/tag/v0.1.0
