@@ -1,4 +1,5 @@
 /bin/
+/.test-release.*/
 /dist/
 /web/dist/
 /web/node_modules/

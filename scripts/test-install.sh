@@ -6,10 +6,9 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-# Under bin/, which git ignores and Docker can mount on every host.
-release=$root/bin/test-release
-rm -rf "$release"
-mkdir -p "$release"
+# Inside the checkout, which Docker can mount on every host, and not under
+# bin/, which the dev containers create as root.
+release=$(mktemp -d "$root/.test-release.XXXXXX")
 trap 'rm -rf "$release"' EXIT
 
 cp "$root/bin/kaged" "$root/bin/kage" "$root/packaging/systemd/kaged.service" "$release/"
