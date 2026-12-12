@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-12
+
 ### Added
 
 - The installer installs the tools KageOS uses when they are missing: curl, tar,
@@ -101,7 +103,8 @@ The first release.
 - `kage` command for status, a new setup link, password and two-factor resets, logs,
   updates and uninstalling.
 
-[Unreleased]: https://github.com/KortzLab/kageos/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/KortzLab/kageos/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/KortzLab/kageos/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/KortzLab/kageos/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/KortzLab/kageos/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/KortzLab/kageos/releases/tag/v0.1.0
