@@ -56,11 +56,12 @@ Planned for v1.0:
 
 ## Security
 
-KageOS runs as root and is reachable over the network, so its defaults are chosen
-for safety: TLS only, two-factor authentication for admins, server-side sessions, and
-terminal and file operations that run as the Linux user mapped to each panel account
-rather than as root. Report vulnerabilities privately as described in
-[SECURITY.md](SECURITY.md).
+KageOS runs as root and is reachable over the network, so access to it is guarded:
+TLS only, mandatory two-factor authentication for admins, lockout after failed
+sign-ins and server-side sessions. Terminals and file operations run as the Linux user
+mapped to each panel account. The first admin is mapped to root by default, for full
+control of the server; setup offers a regular user instead. Report vulnerabilities
+privately as described in [SECURITY.md](SECURITY.md).
 
 ## Contributing
 

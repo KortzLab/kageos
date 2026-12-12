@@ -27,8 +27,10 @@ test('set up, use the terminal, sign out and sign in again', async ({ page }) =>
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByLabel('Confirm password').fill(password);
-    // A regular user is preselected rather than root.
-    await expect(page.getByLabel('Linux user')).toHaveValue('ubuntu');
+    // Root is preselected. This test maps to a regular user, the path that
+    // drops privileges, so the rest checks that nothing runs as root.
+    await expect(page.getByLabel('Linux user')).toHaveValue('root');
+    await page.getByLabel('Linux user').selectOption('ubuntu');
     await page.getByRole('button', { name: 'Continue' }).click();
 
     const secret = await page.getByLabel('Secret key').innerText();

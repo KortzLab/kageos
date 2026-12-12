@@ -106,7 +106,9 @@ function AccountStep({
 }) {
   const [errors, setErrors] = useState<FieldErrors>(serverErrors);
   const [linuxUser, setLinuxUser] = useState(
-    () => initial?.linuxUser ?? linuxUsers.find((u) => u.uid !== 0)?.name ?? 'root',
+    // Root by default, so the admin can manage the whole server; the
+    // warning below says so, and a regular user is one choice away.
+    () => initial?.linuxUser ?? linuxUsers.find((u) => u.uid === 0)?.name ?? linuxUsers[0]?.name ?? 'root',
   );
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -179,7 +181,8 @@ function AccountStep({
         </SelectField>
         {linuxUser === 'root' && (
           <p className={styles.warning}>
-            Mapping to root gives this account unrestricted access to every file and process on the server.
+            Root gives this account full control: every file, process and setting on the server. Choose a regular user
+            to limit it to that user&apos;s own files.
           </p>
         )}
         <div className={styles.actions}>

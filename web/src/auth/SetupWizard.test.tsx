@@ -57,9 +57,10 @@ describe('SetupWizard', () => {
     const onDone = vi.fn();
     renderWithQuery(<SetupWizard token="t0ken" onDone={onDone} />);
 
-    // A regular user is preselected over root.
+    // Root is preselected; this test maps to a regular user instead.
     const select = await screen.findByLabelText<HTMLSelectElement>('Linux user');
-    expect(select.value).toBe('alice');
+    expect(select.value).toBe('root');
+    fireEvent.change(select, { target: { value: 'alice' } });
 
     fillAccount();
     expect(screen.getByRole('img', { name: 'QR code for your authenticator app' })).toBeDefined();
@@ -91,13 +92,15 @@ describe('SetupWizard', () => {
     expect(screen.queryByLabelText('Authentication code')).toBeNull();
   });
 
-  it('warns when root is chosen', async () => {
+  it('says what root means while root is chosen', async () => {
     fakeServer({ 'POST /api/setup/start': () => ({ status: 200, body: enrolment }) });
     renderWithQuery(<SetupWizard token="t0ken" onDone={vi.fn()} />);
 
-    fireEvent.change(await screen.findByLabelText('Linux user'), { target: { value: 'root' } });
+    const select = await screen.findByLabelText('Linux user');
+    expect(screen.getByText(/full control/)).toBeDefined();
 
-    expect(screen.getByText(/unrestricted access/)).toBeDefined();
+    fireEvent.change(select, { target: { value: 'alice' } });
+    expect(screen.queryByText(/full control/)).toBeNull();
   });
 
   it('keeps a wrong code on the authenticator step', async () => {

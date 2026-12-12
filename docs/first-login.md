@@ -16,9 +16,12 @@ one the installer printed, then continue to the site.
 
 1. **Username and password.** The password needs at least 12 characters.
 2. **Linux user.** Terminals and file operations of this account run as the
-   Linux user you choose here, never as root unless you choose root.
-   Choosing root gives the account unrestricted access to every file and
-   process; a normal user with sudo is the safer choice.
+   Linux user you choose here. `root` is preselected: the account gets full
+   control of the server, every file, process and setting, which is what
+   managing a server usually needs. Choose a regular user instead to limit
+   the account to that user's files; it can still use sudo in the terminal
+   if the user has it. With root, the password, authenticator and recovery
+   codes are the keys to the server, so keep them safe.
 3. **Two-factor authentication.** Scan the QR code with an authenticator
    app, or type the secret key into it, then enter the 6-digit code it
    shows. Admin accounts always use two-factor authentication.
