@@ -7,6 +7,32 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-12
+
+### Added
+
+- Motion on the desktop: windows open, close and minimise with a short animation and
+  glide when maximised, restored or snapped; menus, the command palette and dialogs
+  fade in. Animations take at most 180 ms, never block input, never run while a window
+  is dragged or resized, and are off when the system asks for reduced motion.
+- `kage help` lists the commands.
+
+### Changed
+
+- Setup preselects `root` as the first admin's Linux user, so the panel has full
+  control of the server out of the box. The setup screen says what that means, and a
+  regular user is still one choice away.
+- The installer's output is laid out as numbered steps with a summary and a framed
+  setup link, in colour on terminals that support it. Every command is still shown
+  before it runs, and the output stays plain text in logs and with `NO_COLOR`.
+- When KageOS is already installed, the installer lists the commands to update it, get
+  a new setup link or start over.
+
+### Fixed
+
+- `kage` accepts its commands written as flags, such as `kage --update` or
+  `kage --help`, instead of failing with "flag provided but not defined".
+
 ## [0.1.1] - 2026-12-12
 
 ### Added
@@ -49,6 +75,7 @@ The first release.
 - `kage` command for status, a new setup link, password and two-factor resets, logs,
   updates and uninstalling.
 
-[Unreleased]: https://github.com/KortzLab/kageos/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/KortzLab/kageos/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/KortzLab/kageos/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/KortzLab/kageos/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/KortzLab/kageos/releases/tag/v0.1.0
