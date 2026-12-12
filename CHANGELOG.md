@@ -7,6 +7,32 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- The installer installs the tools KageOS uses when they are missing: curl, tar,
+  ssh-keygen and CA certificates, which it needs to download and verify a release, and
+  7z and ripgrep for the file manager, which are skipped with a note where the
+  distribution does not provide them. It uses the system's own package manager.
+- The installer opens the port in ufw or firewalld when one is active, and
+  `kage uninstall` closes it again if the installer opened it. `--no-firewall` skips
+  this. A cloud provider's firewall is outside the server and still needs the port
+  allowed there.
+- Each account has an inactivity timeout, chosen at setup and changeable in Settings,
+  from 5 minutes to 24 hours. A notice counts down the last minute with a button to
+  stay signed in, and the sign-in screen says why a session ended.
+- Setup is laid out in four numbered steps: account, access, two-factor
+  authentication and recovery codes. It names the server being set up, explains each
+  choice, sums up the account before creating it, and offers the recovery codes as a
+  download.
+
+### Changed
+
+- Sessions end after 15 minutes without activity by default, instead of 2 hours, and
+  never last more than 24 hours, whatever the configuration says. Only someone using
+  the desktop keeps a session alive: keys, clicks, scrolling and touches in any tab,
+  including typing in the terminal. Background updates no longer do. Accounts made
+  before this change get 15 minutes.
+
 ## [0.1.2] - 2026-12-12
 
 ### Added
