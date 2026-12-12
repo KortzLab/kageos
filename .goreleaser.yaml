@@ -1,0 +1,57 @@
+# Builds a release from a v* tag; see .github/workflows/release.yml.
+version: 2
+project_name: kageos
+
+before:
+  hooks:
+    # kaged embeds the frontend.
+    - npm --prefix web ci --no-fund --no-audit
+    - npm --prefix web run build
+
+builds:
+  - &build
+    id: kaged
+    main: ./cmd/kaged
+    binary: kaged
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    # The version comes from the tag through the Go build information.
+    ldflags: [-s -w]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  - <<: *build
+    id: kage
+    main: ./cmd/kage
+    binary: kage
+
+archives:
+  # No version in the name, so .../releases/latest/download/ always has
+  # the newest. scripts/install.sh relies on these names and contents.
+  - name_template: kageos_linux_{{ .Arch }}
+    formats: [tar.gz]
+    files:
+      - LICENSE
+      - src: packaging/systemd/kaged.service
+        strip_parent: true
+
+checksum:
+  name_template: checksums.txt
+
+# The checksums are signed with the release SSH key; the installer has the
+# public key and checks the signature before trusting any checksum.
+signs:
+  - artifacts: checksum
+    cmd: ssh-keygen
+    args: ["-Y", "sign", "-q", "-n", "kageos-release", "-f", "{{ .Env.SIGNING_KEY_FILE }}", "${artifact}"]
+    signature: ${artifact}.sig
+
+release:
+  # A maintainer reads the draft and publishes it.
+  draft: true
+  extra_files:
+    - glob: scripts/install.sh
+
+changelog:
+  # Release notes come from CHANGELOG.md.
+  disable: true
