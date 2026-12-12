@@ -36,15 +36,18 @@ It prints every command before running it. In order, it:
 4. Installs `kaged` and `kage` to `/usr/local/bin`.
 5. Creates `/etc/kageos/kageos.toml` (readable by root only) and the data
    directory `/var/lib/kageos`.
-6. Installs `/etc/systemd/system/kaged.service`, then enables and starts it.
-7. Waits for the service to answer and prints the setup link.
+6. Opens the port in the server's firewall when ufw or firewalld is
+   active, unless `--no-firewall` is given. A rule that already allows the
+   port is left as it is.
+7. Installs `/etc/systemd/system/kaged.service`, then enables and starts it.
+8. Waits for the service to answer and prints the setup link.
 
 The output is plain text when it is not a terminal or `NO_COLOR` is set.
 
-It does not change firewall rules. Allow TCP port 7443, or the port you
-chose, in every firewall in front of the server. On cloud servers that
-includes the provider's firewall (security groups, VPC firewall rules),
-which blocks new ports by default.
+The installer cannot reach a firewall outside the server. On cloud servers
+the provider's firewall (security groups, VPC firewall rules) usually
+blocks new ports by default; allow TCP 7443, or the port you chose,
+there.
 
 ## Cloud servers behind NAT
 
@@ -73,6 +76,7 @@ curl -fsSL https://github.com/KortzLab/kageos/releases/latest/download/install.s
 | `--port N` | Listen on port N instead of 7443. New installs only. |
 | `--host NAME` | Put this public address or domain in the setup link. |
 | `--version vX.Y.Z` | Install that release instead of the latest. |
+| `--no-firewall` | Leave ufw and firewalld alone. |
 | `--update` | Replace the binaries and restart, keeping settings and data. |
 | `--dry-run` | Download and check the release, print every step, change nothing. |
 

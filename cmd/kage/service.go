@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 
@@ -140,13 +141,17 @@ func (c *cli) uninstall(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	rule, haveRule := readFirewallRecord()
 	c.printf(`This removes KageOS:
   the kaged service and %s
   %s and %s
   the configuration in %s
   the data in %s, including all panel accounts
-Everything set up through KageOS (sites, containers, packages, users) stays.
 `, unitPath, kagedPath, kagePath, configDir, cfg.DataDir)
+	if haveRule {
+		c.printf("  the %s rule the installer added for %s\n", rule.tool, rule.port)
+	}
+	c.printf("Everything set up through KageOS (sites, containers, packages, users) stays.\n")
 	if !*yes {
 		c.printf(`Type "uninstall" to continue: `)
 		answer, _ := bufio.NewReader(c.in).ReadString('\n')
@@ -168,6 +173,17 @@ Everything set up through KageOS (sites, containers, packages, users) stays.
 		{"Removing " + cfg.DataDir, func() error { return os.RemoveAll(filepath.Clean(cfg.DataDir)) }},
 		{"Removing " + kagedPath, func() error { return removeIfExists(kagedPath) }},
 		{"Removing " + kagePath, func() error { return removeIfExists(kagePath) }},
+	}
+	// The firewall rule goes before the configuration that records it. A
+	// failure here is reported but does not stop the rest.
+	if haveRule {
+		c.printf("Closing %s in %s\n", rule.port, rule.tool)
+		for _, args := range rule.closeCommands() {
+			if out, err := exec.CommandContext(ctx, args[0], args[1:]...).CombinedOutput(); err != nil { //nolint:gosec // fixed programs; the port was validated
+				c.eprintf("kage: could not close %s in %s: %v %s\n", rule.port, rule.tool, err, strings.TrimSpace(string(out)))
+				break
+			}
+		}
 	}
 	for _, s := range steps {
 		c.println(s.say)
@@ -194,4 +210,39 @@ func ignoreMissingUnit(err error) error {
 		return nil
 	}
 	return err
+}
+
+// firewallRecord is the rule the installer added to the server's firewall,
+// as it wrote it to /etc/kageos/firewall: "ufw 7443/tcp".
+type firewallRecord struct {
+	tool string // ufw or firewalld
+	port string // such as 7443/tcp
+}
+
+var portPattern = regexp.MustCompile(`^[0-9]{1,5}/tcp$`)
+
+func readFirewallRecord() (firewallRecord, bool) {
+	data, err := os.ReadFile(filepath.Join(configDir, "firewall"))
+	if err != nil {
+		return firewallRecord{}, false
+	}
+	return parseFirewallRecord(data)
+}
+
+func parseFirewallRecord(data []byte) (firewallRecord, bool) {
+	fields := strings.Fields(string(data))
+	if len(fields) != 2 || !portPattern.MatchString(fields[1]) || (fields[0] != "ufw" && fields[0] != "firewalld") {
+		return firewallRecord{}, false
+	}
+	return firewallRecord{tool: fields[0], port: fields[1]}, true
+}
+
+func (r firewallRecord) closeCommands() [][]string {
+	if r.tool == "ufw" {
+		return [][]string{{"ufw", "delete", "allow", r.port}}
+	}
+	return [][]string{
+		{"firewall-cmd", "--permanent", "--remove-port=" + r.port},
+		{"firewall-cmd", "--reload"},
+	}
 }

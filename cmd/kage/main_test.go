@@ -106,6 +106,22 @@ func TestCommandFlags(t *testing.T) {
 	}
 }
 
+func TestFirewallRecord(t *testing.T) {
+	r, ok := parseFirewallRecord([]byte("ufw 7443/tcp\n"))
+	if !ok || !slices.Equal(r.closeCommands()[0], []string{"ufw", "delete", "allow", "7443/tcp"}) {
+		t.Errorf("ufw record = %+v, %v", r, ok)
+	}
+	r, ok = parseFirewallRecord([]byte("firewalld 8443/tcp"))
+	if !ok || len(r.closeCommands()) != 2 || r.closeCommands()[0][2] != "--remove-port=8443/tcp" {
+		t.Errorf("firewalld record = %+v, %v", r, ok)
+	}
+	for _, bad := range []string{"", "ufw", "iptables 7443/tcp", "ufw 7443", "ufw 7443/tcp; rm -rf /", "ufw ../x/tcp"} {
+		if _, ok := parseFirewallRecord([]byte(bad)); ok {
+			t.Errorf("parseFirewallRecord(%q) accepted", bad)
+		}
+	}
+}
+
 func TestGroupKey(t *testing.T) {
 	if got := groupKey("ABCDEFGHIJ"); got != "ABCD EFGH IJ" {
 		t.Errorf("groupKey() = %q", got)

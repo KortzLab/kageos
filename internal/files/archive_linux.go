@@ -345,9 +345,13 @@ func extractTar(archive string, root *os.Root, decompress func(io.Reader) (io.Re
 }
 
 // extract7z uses the 7z program, running as the user like everything
-// else here, and skips files that already exist.
+// else here, and skips files that already exist. Newer distributions ship
+// 7-Zip's own build as 7zz, which takes the same arguments.
 func extract7z(archive, dir string) error {
 	bin, err := exec.LookPath("7z")
+	if err != nil {
+		bin, err = exec.LookPath("7zz")
+	}
 	if err != nil {
 		return errorf(CodeInvalid, "Extracting .7z needs the 7z program; install p7zip or 7zip on the server")
 	}

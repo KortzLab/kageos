@@ -56,6 +56,8 @@ keeps the configuration and data, and restarts the service.
 - the configuration in `/etc/kageos`
 - the data directory, `/var/lib/kageos` unless configured otherwise,
   including every panel account
+- the ufw or firewalld rule for the port, if the installer added it; a
+  rule that was there before stays
 
 Everything set up through KageOS stays: websites, certificates, containers,
 installed packages, Linux users and their files.
