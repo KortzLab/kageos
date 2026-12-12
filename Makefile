@@ -17,6 +17,7 @@ staticcheck:
 
 lint:
 	golangci-lint run
+	shellcheck scripts/*.sh
 
 test:
 	CGO_ENABLED=1 go test -race ./...

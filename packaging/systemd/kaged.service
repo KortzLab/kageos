@@ -1,0 +1,22 @@
+[Unit]
+Description=KageOS, a web desktop for managing this server
+Documentation=https://github.com/kageos/kageos
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# kaged runs as root because it manages packages, services and users. It
+# starts terminals and file operations as each panel account's own Linux
+# user. Hardening options such as NoNewPrivileges are left off on purpose:
+# they would carry over into those terminals and break sudo inside them.
+ExecStart=/usr/local/bin/kaged -config /etc/kageos/kageos.toml
+Restart=on-failure
+RestartSec=2s
+# kaged hangs up its terminals itself on stop; what is still running after
+# that is killed with the rest of the service.
+KillMode=mixed
+TimeoutStopSec=15s
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

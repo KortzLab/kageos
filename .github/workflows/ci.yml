@@ -31,4 +31,7 @@ jobs:
       # Uses the amd64 bin/kaged the step above built, so it runs before the
       # arm64 build replaces it.
       - run: docker compose -f compose.dev.yaml run --rm e2e
+      # Dry-runs the installer on each supported distribution against a
+      # release made from the same amd64 binaries.
+      - run: sh scripts/test-install.sh
       - run: docker compose -f compose.dev.yaml run --rm check make go-build GOARCH=arm64

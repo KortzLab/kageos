@@ -23,6 +23,20 @@ RUN set -eu; \
 	tar -xzf /tmp/lint.tar.gz -C /usr/local/bin --strip-components=1 "${name}/golangci-lint"; \
 	rm /tmp/lint.tar.gz
 
+ARG SHELLCHECK_VERSION=0.12.0
+RUN set -eu; \
+	apt-get update -qq; \
+	apt-get install -qq -y --no-install-recommends xz-utils >/dev/null; \
+	rm -rf /var/lib/apt/lists/*; \
+	case "$TARGETARCH" in \
+		amd64) arch=x86_64; sum=28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754 ;; \
+		arm64) arch=aarch64; sum=ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491 ;; \
+	esac; \
+	curl -fsSLo /tmp/shellcheck.tar.xz "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.${arch}.tar.xz"; \
+	echo "$sum  /tmp/shellcheck.tar.xz" | sha256sum -c -; \
+	tar -xJf /tmp/shellcheck.tar.xz -C /usr/local/bin --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"; \
+	rm /tmp/shellcheck.tar.xz
+
 ARG STATICCHECK_VERSION=2026.2.2
 RUN go install "honnef.co/go/tools/cmd/staticcheck@${STATICCHECK_VERSION}" \
 	&& go clean -modcache -cache
