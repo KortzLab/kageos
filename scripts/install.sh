@@ -13,6 +13,8 @@
 set -eu
 
 REPO=kageos/kageos
+# The public half of the key that signs every release's checksums.txt.
+RELEASE_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMm6ajkCkRzlZNk/7rsfb54oPYZxBvktlGzymK6IMERD'
 RELEASE=latest
 PORT=7443
 UPDATE=false
@@ -89,6 +91,8 @@ fi
 for tool in curl tar sha256sum; do
 	command -v "$tool" >/dev/null 2>&1 || fail "$tool is needed; install it first"
 done
+command -v ssh-keygen >/dev/null 2>&1 ||
+	fail "ssh-keygen is needed to check the release signature; install openssh-client (Debian, Ubuntu) or openssh (Fedora, Rocky, Alma, Arch)"
 
 if [ -z "$BASE_URL" ]; then
 	if [ "$RELEASE" = latest ]; then
@@ -105,9 +109,18 @@ trap 'rm -rf "$WORK"' EXIT
 
 # Downloads are made and checked even in a dry run: that changes nothing on
 # the system, and shows whether the release can be installed.
-say "Downloading $ARCHIVE and checksums.txt from $BASE_URL"
+say "Downloading $ARCHIVE, checksums.txt and its signature from $BASE_URL"
 curl -fsSL -o "$WORK/$ARCHIVE" "$BASE_URL/$ARCHIVE" || fail "could not download $BASE_URL/$ARCHIVE"
-curl -fsSL -o "$WORK/checksums.txt" "$BASE_URL/checksums.txt" || fail "could not download the checksums"
+for f in checksums.txt checksums.txt.sig; do
+	curl -fsSL -o "$WORK/$f" "$BASE_URL/$f" || fail "could not download $BASE_URL/$f"
+done
+
+say "Checking the signature of checksums.txt"
+[ -n "$RELEASE_KEY" ] || fail "this copy of the installer has no release key; download it from a release"
+printf 'kageos-release namespaces="kageos-release" %s\n' "$RELEASE_KEY" >"$WORK/allowed_signers"
+ssh-keygen -Y verify -f "$WORK/allowed_signers" -I kageos-release -n kageos-release \
+	-s "$WORK/checksums.txt.sig" <"$WORK/checksums.txt" >/dev/null 2>&1 ||
+	fail "checksums.txt is not signed by the KageOS release key; nothing was installed"
 
 say "Checking the download against checksums.txt"
 # Lines are "<sha256>  <name>"; a "*" before the name marks binary mode.
