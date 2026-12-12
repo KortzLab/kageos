@@ -18,6 +18,15 @@ linters:
       require-explanation: true
       require-specific: true
 
+  exclusions:
+    rules:
+      # The file helper exists to open the paths a user chooses, as that
+      # user, with the usual modes less the umask; the kernel enforces the
+      # user's permissions. These checks would flag its every operation.
+      - path: internal/files/
+        linters: [gosec]
+        text: "G30[124]"
+
 formatters:
   enable:
     - gofmt

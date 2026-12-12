@@ -19,6 +19,7 @@ import (
 	"github.com/kageos/kageos/internal/auth"
 	"github.com/kageos/kageos/internal/certs"
 	"github.com/kageos/kageos/internal/config"
+	"github.com/kageos/kageos/internal/files"
 	"github.com/kageos/kageos/internal/httpapi"
 	"github.com/kageos/kageos/internal/procs"
 	"github.com/kageos/kageos/internal/secrets"
@@ -34,6 +35,10 @@ import (
 const shutdownTimeout = 10 * time.Second
 
 func main() {
+	// kaged runs itself, as a mapped user, to carry out file operations.
+	if len(os.Args) > 1 && os.Args[1] == files.HelperCommand {
+		os.Exit(files.Helper(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
+	}
 	configPath := flag.String("config", config.DefaultPath, "path to the configuration file")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
