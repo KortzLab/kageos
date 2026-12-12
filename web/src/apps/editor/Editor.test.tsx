@@ -70,14 +70,19 @@ describe('Editor', () => {
     expect(await screen.findByText('Saved')).toBeDefined();
     fake.type('a=2');
     expect(await screen.findByText('Unsaved changes')).toBeDefined();
-    expect(setUnsaved).toHaveBeenLastCalledWith('Close app.ini without saving?');
+    // Reported from an effect, which may run just after the text renders.
+    await vi.waitFor(() => {
+      expect(setUnsaved).toHaveBeenLastCalledWith('Close app.ini without saving?');
+    }, waitOptions);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => {
       expect(saves).toBe(1);
     }, waitOptions);
     expect(await screen.findByText('Saved')).toBeDefined();
-    expect(setUnsaved).toHaveBeenLastCalledWith(null);
+    await vi.waitFor(() => {
+      expect(setUnsaved).toHaveBeenLastCalledWith(null);
+    }, waitOptions);
     expect(requests.map((r) => r.route)).toContain('PUT /api/files/content?path=%2Fetc%2Fapp.ini&modified=2026-12-12T10%3A00%3A00Z');
   });
 
