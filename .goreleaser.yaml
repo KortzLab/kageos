@@ -52,6 +52,6 @@ release:
   extra_files:
     - glob: scripts/install.sh
 
-changelog:
-  # Release notes come from CHANGELOG.md.
-  disable: true
+# Release notes come from CHANGELOG.md through --release-notes, which skips
+# GoReleaser's own changelog. Do not set changelog.disable: it also drops
+# the notes passed that way.
