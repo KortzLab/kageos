@@ -46,7 +46,7 @@ export function SetupWizard({ token, onDone }: Props) {
     return (
       <AuthLayout
         title="Set up KageOS"
-        description="Open the setup link that kaged printed when it started. Run journalctl -u kaged on the server to see it again."
+        description="Open the setup link that the installer printed. Run sudo kage setup-link on the server for a new one."
       >
         {null}
       </AuthLayout>
