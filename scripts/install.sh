@@ -6,6 +6,7 @@
 # Options:
 #   --version vX.Y.Z   install that release instead of the latest
 #   --port N           listen on port N instead of 7443 (new installs only)
+#   --host NAME        public address or domain to put in the setup link
 #   --update           replace the binaries and restart, keeping settings and data
 #   --dry-run          print every step without changing anything
 #
@@ -17,6 +18,7 @@ REPO=KortzLab/kageos
 RELEASE_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMm6ajkCkRzlZNk/7rsfb54oPYZxBvktlGzymK6IMERD'
 RELEASE=latest
 PORT=7443
+HOST=
 UPDATE=false
 DRY_RUN=false
 # KAGEOS_BASE_URL points at another copy of the release files, for tests.
@@ -46,6 +48,11 @@ while [ $# -gt 0 ]; do
 	--port)
 		[ $# -ge 2 ] || fail "--port needs a value"
 		PORT=$2
+		shift 2
+		;;
+	--host)
+		[ $# -ge 2 ] || fail "--host needs a value, such as 203.0.113.10 or panel.example.org"
+		HOST=$2
 		shift 2
 		;;
 	--update) UPDATE=true && shift ;;
@@ -177,7 +184,18 @@ until curl -fsk "https://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; do
 	sleep 1
 done
 
-LINK=$(/usr/local/bin/kage setup-link)
+# kage writes a note to stderr when it could only find a private address.
+if [ -n "$HOST" ]; then
+	LINK=$(/usr/local/bin/kage setup-link -host "$HOST" 2>"$WORK/note")
+else
+	LINK=$(/usr/local/bin/kage setup-link 2>"$WORK/note")
+fi
+NOTE=
+if [ -s "$WORK/note" ]; then
+	NOTE="
+$(cat "$WORK/note")
+"
+fi
 cat <<DONE
 
 KageOS is running.
@@ -186,8 +204,8 @@ Open this link to create the first account. It works once and expires in
 24 hours; run "kage setup-link" for a new one:
 
   $LINK
-
+$NOTE
 The certificate is self-signed until you set a domain, so the browser will
-warn once. If a firewall is active, allow TCP port $PORT; this script does
-not change firewall rules.
+warn once. Allow TCP port $PORT in any firewall in front of the server,
+including your cloud provider's; this script does not change firewall rules.
 DONE

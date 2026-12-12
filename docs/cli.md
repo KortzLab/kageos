@@ -35,8 +35,10 @@ details is signed out.
 `kaged` prints a setup link to its log when it starts and no account exists
 yet. The link works once and expires after 24 hours. `setup-link` makes a
 new one, which replaces the old one. The address in the link is the
-server's first public IPv4 address; use `-host` to put a domain name or
-another address in it.
+server's public IPv4 address, else its public IPv6 address. When the
+server only has private addresses, as cloud servers behind NAT do, the
+link uses a private one and `kage` prints a note. Use `-host` to put the
+public address or a domain name in the link.
 
 ## Update
 

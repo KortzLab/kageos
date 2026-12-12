@@ -39,8 +39,24 @@ It prints every command before running it. In order, it:
 6. Installs `/etc/systemd/system/kaged.service`, then enables and starts it.
 7. Waits for the service to answer and prints the setup link.
 
-It does not change firewall rules. If a firewall is active, allow TCP port
-7443, or the port you chose.
+It does not change firewall rules. Allow TCP port 7443, or the port you
+chose, in every firewall in front of the server. On cloud servers that
+includes the provider's firewall (security groups, VPC firewall rules),
+which blocks new ports by default.
+
+## Cloud servers behind NAT
+
+Many cloud servers only have a private address, such as `10.x.x.x`, on
+their network interface; the public address belongs to the provider's
+NAT. The installer cannot see the public address without asking an
+outside service, so it puts the private one in the setup link and says
+so. Pass the public address or a domain instead:
+
+```sh
+curl -fsSL https://github.com/KortzLab/kageos/releases/latest/download/install.sh | sudo sh -s -- --host 203.0.113.10
+```
+
+or, after installing, `sudo kage setup-link -host 203.0.113.10`.
 
 ## Options
 
@@ -53,6 +69,7 @@ curl -fsSL https://github.com/KortzLab/kageos/releases/latest/download/install.s
 | Option | Effect |
 |---|---|
 | `--port N` | Listen on port N instead of 7443. New installs only. |
+| `--host NAME` | Put this public address or domain in the setup link. |
 | `--version vX.Y.Z` | Install that release instead of the latest. |
 | `--update` | Replace the binaries and restart, keeping settings and data. |
 | `--dry-run` | Download and check the release, print every step, change nothing. |

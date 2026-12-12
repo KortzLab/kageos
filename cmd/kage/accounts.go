@@ -77,7 +77,14 @@ func (c *cli) setupLink(ctx context.Context, args []string) error {
 		return err
 	}
 	if *host == "" {
-		*host = primaryAddress()
+		var public bool
+		*host, public = guessAddress(interfaceAddrs())
+		if !public {
+			c.eprintf(`Note: %s is not a public address, so the link only works from inside
+the server's own network. If the server is reached over the internet, as
+cloud servers behind NAT are, run: sudo kage setup-link -host <public address or domain>
+`, *host)
+		}
 	}
 	base := "https://" + net.JoinHostPort(*host, port)
 	if token == "" {
@@ -86,20 +93,6 @@ func (c *cli) setupLink(ctx context.Context, args []string) error {
 	}
 	c.printf("%s/setup#%s\n", base, token)
 	return nil
-}
-
-// primaryAddress guesses the address people reach the server on: the
-// first global unicast IPv4 address, else the host name.
-func primaryAddress() string {
-	if addrs, err := net.InterfaceAddrs(); err == nil {
-		for _, a := range addrs {
-			if ipnet, ok := a.(*net.IPNet); ok && ipnet.IP.To4() != nil && ipnet.IP.IsGlobalUnicast() {
-				return ipnet.IP.String()
-			}
-		}
-	}
-	host, _ := os.Hostname()
-	return host
 }
 
 func (c *cli) readPassword(prompt string, lines *bufio.Reader) (string, error) {
