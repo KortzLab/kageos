@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { MouseEvent } from 'react';
 
-import { appsById } from '../apps/registry';
+import { appsById, titleOf } from '../apps/registry';
 import { request } from '../lib/api';
 import { useNow } from '../lib/hooks';
 import { BrandMark } from '../ui/BrandMark';
@@ -59,7 +59,7 @@ export function Taskbar({ windows, focusedId, startOpen, onStart, onWindow }: Pr
               }}
             >
               <app.icon size={16} aria-hidden />
-              <span>{app.title}</span>
+              <span>{titleOf(app, win.state)}</span>
             </button>
           );
         })}

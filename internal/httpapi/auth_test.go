@@ -135,6 +135,7 @@ func TestSetupAndSignIn(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("session after setup status = %d", rec.Code)
 	}
+	// alice is not a real user in the test environment, so she has no home.
 	if got := decode[accountResponse](t, rec); got != (accountResponse{Username: "admin", LinuxUser: "alice", Role: "admin"}) {
 		t.Errorf("session = %+v", got)
 	}

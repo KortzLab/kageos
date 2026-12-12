@@ -103,7 +103,7 @@ describe('TerminalApp', () => {
   it('starts a shell and saves its session with the window', async () => {
     const requests = server();
     const onStateChange = vi.fn();
-    renderWithQuery(<TerminalApp state={undefined} onStateChange={onStateChange} />);
+    renderWithQuery(<TerminalApp state={undefined} onStateChange={onStateChange} openWindow={vi.fn()} setUnsaved={vi.fn()} />);
 
     await vi.waitFor(() => {
       expect(fakes.FakeSocket.instances).toHaveLength(1);
@@ -129,7 +129,7 @@ describe('TerminalApp', () => {
       tabs: [{ id: 't1', activePaneId: 'p1', root: { kind: 'leaf', id: 'p1', sessionId: 'kept' } }],
       activeTabId: 't1',
     };
-    renderWithQuery(<TerminalApp state={state} onStateChange={vi.fn()} />);
+    renderWithQuery(<TerminalApp state={state} onStateChange={vi.fn()} openWindow={vi.fn()} setUnsaved={vi.fn()} />);
 
     await vi.waitFor(() => {
       expect(fakes.FakeSocket.instances).toHaveLength(1);
@@ -140,7 +140,7 @@ describe('TerminalApp', () => {
 
   it('splits the active pane into a second shell', async () => {
     server();
-    renderWithQuery(<TerminalApp state={undefined} onStateChange={vi.fn()} />);
+    renderWithQuery(<TerminalApp state={undefined} onStateChange={vi.fn()} openWindow={vi.fn()} setUnsaved={vi.fn()} />);
     await vi.waitFor(() => {
       expect(fakes.FakeSocket.instances).toHaveLength(1);
     }, waitOptions);
@@ -154,7 +154,7 @@ describe('TerminalApp', () => {
 
   it('ends the shell when its tab is closed', async () => {
     const requests = server();
-    renderWithQuery(<TerminalApp state={undefined} onStateChange={vi.fn()} />);
+    renderWithQuery(<TerminalApp state={undefined} onStateChange={vi.fn()} openWindow={vi.fn()} setUnsaved={vi.fn()} />);
     await vi.waitFor(() => {
       expect(fakes.FakeSocket.instances).toHaveLength(1);
     }, waitOptions);
@@ -168,7 +168,7 @@ describe('TerminalApp', () => {
 
   it('pastes a snippet without running it', async () => {
     server();
-    renderWithQuery(<TerminalApp state={undefined} onStateChange={vi.fn()} />);
+    renderWithQuery(<TerminalApp state={undefined} onStateChange={vi.fn()} openWindow={vi.fn()} setUnsaved={vi.fn()} />);
     await vi.waitFor(() => {
       expect(fakes.FakeSocket.instances).toHaveLength(1);
     }, waitOptions);

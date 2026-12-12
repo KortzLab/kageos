@@ -6,6 +6,7 @@ import { useSignOut } from '../auth/useSignOut';
 import { useMediaQuery } from '../lib/hooks';
 import { StreamProvider, useStreamClient } from '../lib/stream';
 import { useTheme } from '../lib/theme';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Menu, type MenuEntry } from '../ui/Menu';
 import { CommandPalette } from './CommandPalette';
 import type { Command } from './commands';
@@ -27,6 +28,8 @@ import {
 
 const MOBILE_QUERY = '(max-width: 767px)';
 const knownApps = new Set(apps.map((app) => app.id));
+/** The apps people open directly; others open from within an app. */
+const listedApps = apps.filter((app) => !app.hidden);
 
 /** The signed-in workspace: windows on wide screens, one app at a time on narrow ones. */
 export function Desktop({ username }: { username: string }) {
@@ -52,6 +55,10 @@ function desktopBounds(): Bounds {
 function restoredState(username: string): WindowsState {
   const state = initialState(desktopBounds());
   return windowsReducer(state, { type: 'restore', windows: loadLayout(localStorage, layoutKey(username), knownApps) });
+}
+
+function without(record: Record<string, string>, key: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
 }
 
 type Popup = { kind: 'start' | 'context'; at: { x: number; y: number } } | { kind: 'palette' } | null;
@@ -88,15 +95,32 @@ function WindowedDesktop({ username }: { username: string }) {
     };
   }, [state.windows, username]);
 
-  function openApp(appId: string) {
+  function openApp(appId: string, appState?: unknown) {
     const app = appsById.get(appId);
     if (app) {
-      dispatch({ type: 'open', appId, size: app.size });
+      dispatch({ type: 'open', appId, size: app.size, state: appState });
     }
   }
 
+  // Windows holding unsaved work, with the question to ask before closing.
+  const [unsaved, setUnsaved] = useState<Record<string, string>>({});
+  const [closing, setClosing] = useState<string | null>(null);
+
+  function requestClose(id: string) {
+    if (unsaved[id]) {
+      setClosing(id);
+    } else {
+      closeWindow(id);
+    }
+  }
+
+  function closeWindow(id: string) {
+    dispatch({ type: 'close', id });
+    setUnsaved((current) => without(current, id));
+    setClosing(null);
+  }
+
   const windowActions: Partial<Record<ShortcutAction, (id: string) => WindowAction>> = {
-    close: (id) => ({ type: 'close', id }),
     minimize: (id) => ({ type: 'minimize', id }),
     maximize: (id) => ({ type: 'toggleMaximize', id }),
     snapLeft: (id) => ({ type: 'place', id, placement: 'left' }),
@@ -108,6 +132,8 @@ function WindowedDesktop({ username }: { username: string }) {
       setPopup((current) => (current?.kind === 'palette' ? null : { kind: 'palette' }));
     } else if (action === 'next') {
       dispatch({ type: 'focusNext' });
+    } else if (action === 'close' && focused) {
+      requestClose(focused.id);
     } else if (focused) {
       const toAction = windowActions[action];
       if (toAction) {
@@ -134,7 +160,7 @@ function WindowedDesktop({ username }: { username: string }) {
 
   const otherTheme = theme === 'dark' ? 'light' : 'dark';
   const commands: Command[] = [
-    ...apps.map((app) => ({ id: `open-${app.id}`, label: `Open ${app.title}`, run: () => { openApp(app.id); } })),
+    ...listedApps.map((app) => ({ id: `open-${app.id}`, label: `Open ${app.title}`, run: () => { openApp(app.id); } })),
     ...(focused
       ? [
           { id: 'close', label: 'Close window', shortcut: shortcutLabels.close, run: () => { runShortcut('close'); } },
@@ -154,7 +180,7 @@ function WindowedDesktop({ username }: { username: string }) {
     { id: 'sign-out', label: 'Sign out', run: () => { signOut.mutate(); } },
   ];
 
-  const appEntries: MenuEntry[] = apps.map((app) => ({
+  const appEntries: MenuEntry[] = listedApps.map((app) => ({
     kind: 'item',
     id: app.id,
     label: app.title,
@@ -177,7 +203,7 @@ function WindowedDesktop({ username }: { username: string }) {
         }}
       >
         <ul className={styles.icons} aria-label="Apps">
-          {apps.map((app) => (
+          {listedApps.map((app) => (
             <li key={app.id}>
               <button
                 type="button"
@@ -211,6 +237,13 @@ function WindowedDesktop({ username }: { username: string }) {
                 bounds={state.bounds}
                 dispatch={dispatch}
                 onSnapPreview={setSnapPreview}
+                onClose={() => {
+                  requestClose(win.id);
+                }}
+                openWindow={openApp}
+                onUnsaved={(question) => {
+                  setUnsaved((current) => (question ? { ...current, [win.id]: question } : without(current, win.id)));
+                }}
               />
             )
           );
@@ -264,6 +297,21 @@ function WindowedDesktop({ username }: { username: string }) {
           ]}
           onClose={() => { setPopup(null); }}
         />
+      )}
+      {closing && unsaved[closing] && (
+        <ConfirmDialog
+          title={unsaved[closing]}
+          confirmLabel="Close without saving"
+          danger
+          onConfirm={() => {
+            closeWindow(closing);
+          }}
+          onCancel={() => {
+            setClosing(null);
+          }}
+        >
+          <p>The changes will be lost.</p>
+        </ConfirmDialog>
       )}
       {popup?.kind === 'palette' && <CommandPalette commands={commands} onClose={() => { setPopup(null); }} />}
     </div>

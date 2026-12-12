@@ -1,7 +1,7 @@
 import { CopySimpleIcon, CornersOutIcon, MinusIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, type Dispatch, type PointerEvent as ReactPointerEvent } from 'react';
 
-import type { AppDefinition } from '../apps/registry';
+import { titleOf, type AppDefinition } from '../apps/registry';
 import styles from './WindowFrame.module.css';
 import {
   resizeRect,
@@ -26,6 +26,10 @@ interface Props {
   bounds: Bounds;
   dispatch: Dispatch<WindowAction>;
   onSnapPreview: (placement: SnapPlacement | null) => void;
+  /** Asks to close the window; the desktop checks for unsaved work. */
+  onClose: () => void;
+  openWindow: (appId: string, state?: unknown) => void;
+  onUnsaved: (question: string | null) => void;
 }
 
 /**
@@ -55,11 +59,12 @@ function track(
   element.addEventListener('pointercancel', end);
 }
 
-export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSnapPreview }: Props) {
+export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSnapPreview, onClose, openWindow, onUnsaved }: Props) {
   const ref = useRef<HTMLElement>(null);
   const rect = screenRect(win, bounds);
   const { id } = win;
   const maximized = win.placement === 'maximized';
+  const title = titleOf(app, win.state);
 
   // Move keyboard focus into the window that became active, unless it is
   // already inside it.
@@ -124,7 +129,7 @@ export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSna
     <section
       ref={ref}
       tabIndex={-1}
-      aria-label={app.title}
+      aria-label={title}
       className={styles.window}
       data-focused={focused}
       data-placement={win.placement}
@@ -146,7 +151,7 @@ export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSna
         }}
       >
         <app.icon size={16} className={styles.appIcon} aria-hidden />
-        <span className={styles.title}>{app.title}</span>
+        <span className={styles.title}>{title}</span>
         <div className={styles.controls}>
           <button type="button" className={styles.control} aria-label="Minimise" title="Minimise (Alt+Shift+M)" onClick={() => { dispatch({ type: 'minimize', id }); }}>
             <MinusIcon size={16} aria-hidden />
@@ -160,7 +165,7 @@ export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSna
           >
             {maximized ? <CopySimpleIcon size={16} aria-hidden /> : <CornersOutIcon size={16} aria-hidden />}
           </button>
-          <button type="button" className={[styles.control, styles.close].join(' ')} aria-label="Close" title="Close (Alt+Shift+W)" onClick={() => { dispatch({ type: 'close', id }); }}>
+          <button type="button" className={[styles.control, styles.close].join(' ')} aria-label="Close" title="Close (Alt+Shift+W)" onClick={onClose}>
             <XIcon size={16} aria-hidden />
           </button>
         </div>
@@ -171,6 +176,8 @@ export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSna
           onStateChange={(state) => {
             dispatch({ type: 'setState', id, state });
           }}
+          openWindow={openWindow}
+          setUnsaved={onUnsaved}
         />
       </div>
       {win.placement === 'normal' &&

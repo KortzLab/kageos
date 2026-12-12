@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kageos/kageos/internal/auth"
+	"github.com/kageos/kageos/internal/sysusers"
 )
 
 // sessionCookie carries the session token. The __Host- prefix makes the
@@ -42,6 +43,9 @@ type accountResponse struct {
 	Username  string `json:"username"`
 	LinuxUser string `json:"linux_user"`
 	Role      string `json:"role"`
+	// Home is the mapped Linux user's home folder, where the file manager
+	// opens; empty if the user no longer exists.
+	Home string `json:"home"`
 }
 
 func (a *api) setupStatus(w http.ResponseWriter, r *http.Request) {
@@ -151,7 +155,11 @@ func (a *api) requireSession(next func(http.ResponseWriter, *http.Request, auth.
 }
 
 func (a *api) session(w http.ResponseWriter, _ *http.Request, sess auth.Session) {
-	writeJSON(w, http.StatusOK, accountResponse{Username: sess.Username, LinuxUser: sess.LinuxUser, Role: sess.Role})
+	resp := accountResponse{Username: sess.Username, LinuxUser: sess.LinuxUser, Role: sess.Role}
+	if u, err := sysusers.Lookup(sess.LinuxUser); err == nil {
+		resp.Home = u.Home
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (a *api) sessions(w http.ResponseWriter, r *http.Request, sess auth.Session) {

@@ -4,6 +4,8 @@ export interface Account {
   username: string;
   linuxUser: string;
   role: string;
+  /** The mapped Linux user's home folder; "" if unknown. */
+  home: string;
 }
 
 export interface LinuxUser {
@@ -110,7 +112,12 @@ export async function fetchSession(): Promise<Account | null> {
     throw error;
   }
   const body = record(response);
-  return { username: text(body.username), linuxUser: text(body.linux_user), role: text(body.role) };
+  return {
+    username: text(body.username),
+    linuxUser: text(body.linux_user),
+    role: text(body.role),
+    home: typeof body.home === 'string' ? body.home : '',
+  };
 }
 
 export async function logout(): Promise<void> {

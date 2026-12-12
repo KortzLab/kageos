@@ -28,7 +28,7 @@ export function fakeServer(routes: Record<string, Route>) {
     'fetch',
     vi.fn((path: string, init?: RequestInit) => {
       const route = `${init?.method ?? 'GET'} ${path}`;
-      const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
+      const body = typeof init?.body === 'string' ? parseBody(init.body) : undefined;
       requests.push({ route, body });
       const handler = routes[route];
       if (!handler) {
@@ -71,4 +71,13 @@ export function fakeStream() {
       return renderWithQuery(<StreamProvider value={stream}>{ui}</StreamProvider>);
     },
   };
+}
+
+/** Request bodies are JSON, except file content, which is kept as text. */
+function parseBody(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 }

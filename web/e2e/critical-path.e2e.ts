@@ -74,6 +74,43 @@ test('set up, use the terminal, sign out and sign in again', async ({ page }) =>
     await tasks.getByRole('button', { name: 'Close' }).click();
   });
 
+  await test.step('manage files', async () => {
+    await page.getByRole('list', { name: 'Apps' }).getByRole('button', { name: 'Files' }).dblclick();
+    const files = page.getByRole('region', { name: 'Files' });
+    const list = files.getByRole('table', { name: 'Files' }).or(files.getByText('This folder is empty'));
+    await expect(list).toBeVisible();
+
+    await files.getByRole('button', { name: 'New folder' }).click();
+    await page.getByLabel('Name').fill('e2e');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await files.getByRole('table', { name: 'Files' }).getByText('e2e', { exact: true }).dblclick();
+    await expect(files.getByText('This folder is empty')).toBeVisible();
+
+    await files.getByLabel('Files to upload').setInputFiles({ name: 'hello.txt', mimeType: 'text/plain', buffer: Buffer.from('uploaded line\n') });
+    const row = files.getByRole('row').filter({ hasText: 'hello.txt' });
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    // Uploaded as the mapped user, not as root.
+    await expect(row).toContainText('ubuntu:ubuntu');
+
+    await row.dblclick();
+    const editor = page.getByRole('region', { name: 'hello.txt' });
+    await expect(editor.locator('.monaco-editor')).toBeVisible({ timeout: 15_000 });
+    await editor.locator('.monaco-editor .view-lines').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('edited line');
+    await expect(editor.getByText('Unsaved changes')).toBeVisible();
+    await page.keyboard.press('Control+s');
+    await expect(editor.getByRole('status')).toContainText('Saved');
+    await editor.getByRole('button', { name: 'Close' }).click();
+    await files.getByRole('button', { name: 'Parent folder' }).click();
+    await expect(files.getByRole('navigation', { name: 'Path' }).locator('[aria-current="page"]')).toHaveText('ubuntu');
+    await files.getByRole('button', { name: 'Close' }).click();
+
+    await terminal.locator('.xterm').click();
+    await page.keyboard.type('cat ~/e2e/hello.txt\n');
+    await expect(output).toContainText('edited line');
+  });
+
   await test.step('the session survives a reload', async () => {
     await page.reload();
     await expect(output).toContainText('ubuntu 42');

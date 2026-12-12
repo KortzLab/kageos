@@ -1,10 +1,14 @@
-import { ChartLineIcon, GearIcon, ListBulletsIcon, TerminalWindowIcon, type Icon } from '@phosphor-icons/react';
+import { ChartLineIcon, EyeIcon, FileTextIcon, FolderIcon, GearIcon, ListBulletsIcon, TerminalWindowIcon, type Icon } from '@phosphor-icons/react';
 import type { ComponentType } from 'react';
 
+import { Editor } from './editor/Editor';
+import { FileManager } from './files/FileManager';
+import { baseName, pathFromState } from './files/paths';
 import { Monitor } from './monitor/Monitor';
 import { Settings } from './settings/Settings';
 import { TaskManager } from './tasks/TaskManager';
 import { TerminalApp } from './terminal/TerminalApp';
+import { Viewer } from './viewer/Viewer';
 
 /** What every app component receives from the window it runs in. */
 export interface AppProps {
@@ -12,6 +16,13 @@ export interface AppProps {
   state: unknown;
   /** Saves state to be restored with the window after a reload. */
   onStateChange: (state: unknown) => void;
+  /** Opens another app's window with the given state. */
+  openWindow: (appId: string, state?: unknown) => void;
+  /**
+   * Marks the window as holding unsaved work, with the question to ask
+   * before closing it; null when everything is saved.
+   */
+  setUnsaved: (question: string | null) => void;
 }
 
 export interface AppDefinition {
@@ -21,10 +32,43 @@ export interface AppDefinition {
   /** Size of a new window, before it is fitted to the desktop. */
   size: { width: number; height: number };
   Component: ComponentType<AppProps>;
+  /** Apps opened only by other apps, such as the editor, are not listed. */
+  hidden?: boolean;
+  /** A window title taken from the window's state, such as a file name. */
+  windowTitle?: (state: unknown) => string | undefined;
+}
+
+/** The title for one of an app's windows. */
+export function titleOf(app: AppDefinition, state: unknown): string {
+  return app.windowTitle?.(state) ?? app.title;
+}
+
+function fileTitle(state: unknown): string | undefined {
+  const path = pathFromState(state);
+  return path ? baseName(path) : undefined;
 }
 
 export const apps: readonly AppDefinition[] = [
   { id: 'terminal', title: 'Terminal', icon: TerminalWindowIcon, size: { width: 900, height: 560 }, Component: TerminalApp },
+  { id: 'files', title: 'Files', icon: FolderIcon, size: { width: 920, height: 600 }, Component: FileManager },
+  {
+    id: 'editor',
+    title: 'Editor',
+    icon: FileTextIcon,
+    size: { width: 860, height: 620 },
+    Component: Editor,
+    hidden: true,
+    windowTitle: fileTitle,
+  },
+  {
+    id: 'viewer',
+    title: 'Viewer',
+    icon: EyeIcon,
+    size: { width: 760, height: 560 },
+    Component: Viewer,
+    hidden: true,
+    windowTitle: fileTitle,
+  },
   { id: 'monitor', title: 'System monitor', icon: ChartLineIcon, size: { width: 860, height: 620 }, Component: Monitor },
   { id: 'tasks', title: 'Task manager', icon: ListBulletsIcon, size: { width: 920, height: 600 }, Component: TaskManager },
   { id: 'settings', title: 'Settings', icon: GearIcon, size: { width: 720, height: 560 }, Component: Settings },

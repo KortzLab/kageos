@@ -48,7 +48,7 @@ export interface WindowsState {
 export type SavedWindow = Pick<AppWindow, 'appId' | 'rect' | 'placement' | 'minimized' | 'state'>;
 
 export type WindowAction =
-  | { type: 'open'; appId: string; size: { width: number; height: number } }
+  | { type: 'open'; appId: string; size: { width: number; height: number }; state?: unknown }
   | { type: 'focus'; id: string }
   | { type: 'focusNext' }
   | { type: 'close'; id: string }
@@ -190,7 +190,7 @@ export function windowsReducer(state: WindowsState, action: WindowAction): Windo
       const id = `w${String(state.nextId)}`;
       return {
         ...state,
-        windows: [...state.windows, { id, appId: action.appId, rect, placement: 'normal', minimized: false }],
+        windows: [...state.windows, { id, appId: action.appId, rect, placement: 'normal', minimized: false, state: action.state }],
         focusedId: id,
         nextId: state.nextId + 1,
       };
