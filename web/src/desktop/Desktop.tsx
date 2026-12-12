@@ -4,6 +4,7 @@ import { useCallback, useEffect, useReducer, useState } from 'react';
 import { apps, appsById } from '../apps/registry';
 import { useSignOut } from '../auth/useSignOut';
 import { useMediaQuery } from '../lib/hooks';
+import { exitDuration, prefersMotion } from '../lib/motion';
 import { StreamProvider, useStreamClient } from '../lib/stream';
 import { useTheme } from '../lib/theme';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -15,10 +16,11 @@ import { layoutKey, loadLayout, saveLayout } from './layout';
 import { MobileLauncher } from './MobileLauncher';
 import { shortcutFor, shortcutLabels, type ShortcutAction } from './shortcuts';
 import { TASKBAR_HEIGHT, Taskbar } from './Taskbar';
-import { WindowFrame } from './WindowFrame';
+import { WindowFrame, type Leaving } from './WindowFrame';
 import {
   initialState,
   placementRect,
+  topVisible,
   windowsReducer,
   type Bounds,
   type SnapPlacement,
@@ -57,7 +59,7 @@ function restoredState(username: string): WindowsState {
   return windowsReducer(state, { type: 'restore', windows: loadLayout(localStorage, layoutKey(username), knownApps) });
 }
 
-function without(record: Record<string, string>, key: string): Record<string, string> {
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
 }
 
@@ -106,6 +108,39 @@ function WindowedDesktop({ username }: { username: string }) {
   const [unsaved, setUnsaved] = useState<Record<string, string>>({});
   const [closing, setClosing] = useState<string | null>(null);
 
+  // Windows playing their close or minimise animation. They are removed or
+  // hidden when it ends, and ignore the pointer meanwhile.
+  const [leaving, setLeaving] = useState<Record<string, Leaving>>({});
+
+  function animateOut(id: string, kind: Leaving, done: () => void) {
+    if (!prefersMotion()) {
+      done();
+      return;
+    }
+    if (leaving[id]) {
+      return;
+    }
+    setLeaving((current) => ({ ...current, [id]: kind }));
+    // Hand focus on now, as if the window were already gone, so the next
+    // click lands in the window below without first having to raise it.
+    if (state.focusedId === id) {
+      const next = topVisible(state.windows.filter((w) => w.id !== id && !leaving[w.id]));
+      if (next) {
+        dispatch({ type: 'focus', id: next });
+      }
+    }
+    setTimeout(() => {
+      done();
+      setLeaving((current) => without(current, id));
+    }, exitDuration);
+  }
+
+  function minimizeWindow(id: string) {
+    animateOut(id, 'minimize', () => {
+      dispatch({ type: 'minimize', id });
+    });
+  }
+
   function requestClose(id: string) {
     if (unsaved[id]) {
       setClosing(id);
@@ -115,13 +150,14 @@ function WindowedDesktop({ username }: { username: string }) {
   }
 
   function closeWindow(id: string) {
-    dispatch({ type: 'close', id });
-    setUnsaved((current) => without(current, id));
     setClosing(null);
+    animateOut(id, 'close', () => {
+      dispatch({ type: 'close', id });
+      setUnsaved((current) => without(current, id));
+    });
   }
 
   const windowActions: Partial<Record<ShortcutAction, (id: string) => WindowAction>> = {
-    minimize: (id) => ({ type: 'minimize', id }),
     maximize: (id) => ({ type: 'toggleMaximize', id }),
     snapLeft: (id) => ({ type: 'place', id, placement: 'left' }),
     snapRight: (id) => ({ type: 'place', id, placement: 'right' }),
@@ -134,6 +170,8 @@ function WindowedDesktop({ username }: { username: string }) {
       dispatch({ type: 'focusNext' });
     } else if (action === 'close' && focused) {
       requestClose(focused.id);
+    } else if (action === 'minimize' && focused) {
+      minimizeWindow(focused.id);
     } else if (focused) {
       const toAction = windowActions[action];
       if (toAction) {
@@ -233,12 +271,17 @@ function WindowedDesktop({ username }: { username: string }) {
                 win={win}
                 app={app}
                 focused={win.id === state.focusedId}
-                zIndex={i + 1}
+                // A leaving window stays on top until its animation ends.
+                zIndex={leaving[win.id] ? state.windows.length + 1 : i + 1}
                 bounds={state.bounds}
                 dispatch={dispatch}
                 onSnapPreview={setSnapPreview}
+                leaving={leaving[win.id]}
                 onClose={() => {
                   requestClose(win.id);
+                }}
+                onMinimize={() => {
+                  minimizeWindow(win.id);
                 }}
                 openWindow={openApp}
                 onUnsaved={(question) => {
@@ -266,7 +309,11 @@ function WindowedDesktop({ username }: { username: string }) {
           setPopup((current) => (current?.kind === 'start' ? null : { kind: 'start', at }));
         }}
         onWindow={(win) => {
-          dispatch(win.id === state.focusedId && !win.minimized ? { type: 'minimize', id: win.id } : { type: 'focus', id: win.id });
+          if (win.id === state.focusedId && !win.minimized) {
+            minimizeWindow(win.id);
+          } else {
+            dispatch({ type: 'focus', id: win.id });
+          }
         }}
       />
 

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeServer, renderWithQuery, stubMatchMedia } from '../test/render';
@@ -38,17 +38,53 @@ describe('Desktop', () => {
     expect(taskbarButton().getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('minimises and restores a window from the taskbar', () => {
+  it('minimises and restores a window from the taskbar', async () => {
     renderWithQuery(<Desktop username="admin" />);
     const win = openSettings();
 
+    // It animates out first, letting clicks through, then hides.
     fireEvent.click(taskbarButton());
-    expect(win.hidden).toBe(true);
+    expect(win.dataset.leaving).toBe('minimize');
+    await waitFor(() => {
+      expect(win.hidden).toBe(true);
+    });
+    expect(win.dataset.leaving).toBeUndefined();
+
     fireEvent.click(taskbarButton());
     expect(win.hidden).toBe(false);
   });
 
-  it('closes the focused window with Alt+Shift+W', () => {
+  it('closes the focused window with Alt+Shift+W', async () => {
+    renderWithQuery(<Desktop username="admin" />);
+    const win = openSettings();
+
+    fireEvent.keyDown(window, { code: 'KeyW', altKey: true, shiftKey: true });
+    expect(win.dataset.leaving).toBe('close');
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Settings' })).toBeNull();
+    });
+  });
+
+  it('focuses the next window as soon as the focused one starts closing', () => {
+    renderWithQuery(<Desktop username="admin" />);
+    const settings = openSettings();
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'Task manager' }));
+    const tasks = screen.getByRole('region', { name: 'Task manager' });
+    expect(tasks.dataset.focused).toBe('true');
+
+    // Still animating out, but no longer in the way of the next click.
+    fireEvent.keyDown(window, { code: 'KeyW', altKey: true, shiftKey: true });
+    expect(tasks.dataset.leaving).toBe('close');
+    expect(settings.dataset.focused).toBe('true');
+  });
+
+  it('closes at once when reduced motion is asked for', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('reduced-motion'),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
     renderWithQuery(<Desktop username="admin" />);
     openSettings();
 

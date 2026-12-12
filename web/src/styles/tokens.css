@@ -55,9 +55,24 @@
   --radius-menu: 6px;
   --radius-window: 8px;
 
+  /* Motion: short, no overshoot, never longer than 200 ms. */
+  --duration-fast: 120ms;
   --duration: 150ms;
+  --duration-slow: 180ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
 
   color-scheme: dark;
+}
+
+/* With reduced motion everything still changes, just without moving. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+  }
 }
 
 :root[data-theme='light'] {

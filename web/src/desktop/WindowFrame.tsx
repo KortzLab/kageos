@@ -1,7 +1,8 @@
 import { CopySimpleIcon, CornersOutIcon, MinusIcon, XIcon } from '@phosphor-icons/react';
-import { useEffect, useRef, type Dispatch, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type Dispatch, type PointerEvent as ReactPointerEvent } from 'react';
 
 import { titleOf, type AppDefinition } from '../apps/registry';
+import { prefersMotion } from '../lib/motion';
 import styles from './WindowFrame.module.css';
 import {
   resizeRect,
@@ -17,6 +18,11 @@ import {
 const edges: readonly Edge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 /** Pointer travel below which a press on the title bar is a click, not a drag. */
 const dragThreshold = 3;
+/** How long a window glides to a new placement; matches --duration-slow. */
+const glideDuration = 180;
+
+/** The animation a window plays before it is closed or minimised. */
+export type Leaving = 'close' | 'minimize';
 
 interface Props {
   win: AppWindow;
@@ -26,8 +32,11 @@ interface Props {
   bounds: Bounds;
   dispatch: Dispatch<WindowAction>;
   onSnapPreview: (placement: SnapPlacement | null) => void;
+  /** Set while the window animates out. */
+  leaving?: Leaving;
   /** Asks to close the window; the desktop checks for unsaved work. */
   onClose: () => void;
+  onMinimize: () => void;
   openWindow: (appId: string, state?: unknown) => void;
   onUnsaved: (question: string | null) => void;
 }
@@ -59,8 +68,25 @@ function track(
   element.addEventListener('pointercancel', end);
 }
 
-export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSnapPreview, onClose, openWindow, onUnsaved }: Props) {
+export function WindowFrame({
+  win,
+  app,
+  focused,
+  zIndex,
+  bounds,
+  dispatch,
+  onSnapPreview,
+  leaving,
+  onClose,
+  onMinimize,
+  openWindow,
+  onUnsaved,
+}: Props) {
   const ref = useRef<HTMLElement>(null);
+  // True while the pointer moves or resizes the window, which must follow
+  // the pointer exactly rather than glide.
+  const handling = useRef(false);
+  const placement = useRef(win.placement);
   const rect = screenRect(win, bounds);
   const { id } = win;
   const maximized = win.placement === 'maximized';
@@ -75,6 +101,28 @@ export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSna
     }
   }, [focused]);
 
+  // Glide to a new placement (maximise, restore, snap) unless the pointer
+  // is moving the window. The attribute turns on a short CSS transition of
+  // position and size, and is set in the same frame as the change.
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (placement.current === win.placement || !element) {
+      return;
+    }
+    placement.current = win.placement;
+    if (handling.current || !prefersMotion()) {
+      return;
+    }
+    element.dataset.glide = '';
+    const timer = setTimeout(() => {
+      delete element.dataset.glide;
+    }, glideDuration);
+    return () => {
+      clearTimeout(timer);
+      delete element.dataset.glide;
+    };
+  }, [win.placement]);
+
   function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || (event.target instanceof Element && event.target.closest('button'))) {
       return;
@@ -88,6 +136,7 @@ export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSna
         : { ...win.rect, x: event.clientX - ((event.clientX - rect.x) / rect.width) * win.rect.width, y: rect.y };
     let moved = false;
     let target: SnapPlacement | null = null;
+    handling.current = true;
     track(
       event,
       (dx, dy, pointer) => {
@@ -100,6 +149,7 @@ export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSna
         onSnapPreview(target);
       },
       () => {
+        handling.current = false;
         onSnapPreview(null);
         if (target) {
           dispatch({ type: 'place', id, placement: target });
@@ -116,12 +166,15 @@ export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSna
     event.stopPropagation();
     dispatch({ type: 'focus', id });
     const start = rect;
+    handling.current = true;
     track(
       event,
       (dx, dy) => {
         dispatch({ type: 'resize', id, rect: resizeRect(start, edge, dx, dy) });
       },
-      () => undefined,
+      () => {
+        handling.current = false;
+      },
     );
   }
 
@@ -133,6 +186,7 @@ export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSna
       className={styles.window}
       data-focused={focused}
       data-placement={win.placement}
+      data-leaving={leaving}
       hidden={win.minimized}
       style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, zIndex }}
       onPointerDownCapture={() => {
@@ -153,7 +207,7 @@ export function WindowFrame({ win, app, focused, zIndex, bounds, dispatch, onSna
         <app.icon size={16} className={styles.appIcon} aria-hidden />
         <span className={styles.title}>{title}</span>
         <div className={styles.controls}>
-          <button type="button" className={styles.control} aria-label="Minimise" title="Minimise (Alt+Shift+M)" onClick={() => { dispatch({ type: 'minimize', id }); }}>
+          <button type="button" className={styles.control} aria-label="Minimise" title="Minimise (Alt+Shift+M)" onClick={onMinimize}>
             <MinusIcon size={16} aria-hidden />
           </button>
           <button

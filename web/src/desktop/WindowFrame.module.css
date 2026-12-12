@@ -6,6 +6,51 @@
   border-radius: var(--radius-window);
   background: var(--surface);
   box-shadow: var(--shadow-window);
+  transform-origin: 50% 60%;
+  transition: border-color var(--duration) var(--ease-out);
+  animation: window-in var(--duration-slow) var(--ease-out);
+}
+
+/* Opening, and restoring from the taskbar, which shows it again. */
+@keyframes window-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+/* Maximise, restore and snap, but never while the pointer moves it. */
+.window[data-glide] {
+  transition:
+    left var(--duration-slow) var(--ease-out),
+    top var(--duration-slow) var(--ease-out),
+    width var(--duration-slow) var(--ease-out),
+    height var(--duration-slow) var(--ease-out),
+    border-color var(--duration) var(--ease-out);
+}
+
+/* A leaving window lets clicks through to what is behind it. */
+.window[data-leaving] {
+  pointer-events: none;
+  animation: window-out var(--duration-fast) var(--ease-in) forwards;
+}
+
+.window[data-leaving='minimize'] {
+  animation-name: window-minimize;
+}
+
+@keyframes window-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes window-minimize {
+  to {
+    opacity: 0;
+    transform: translateY(24px) scale(0.92);
+  }
 }
 
 .window:focus {
@@ -27,6 +72,7 @@
 }
 
 .titleBar {
+  transition: color var(--duration) var(--ease-out);
   display: flex;
   flex: none;
   align-items: center;
@@ -79,6 +125,9 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .control:hover {

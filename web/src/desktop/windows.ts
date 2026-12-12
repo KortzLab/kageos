@@ -158,7 +158,8 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
-function topVisible(windows: AppWindow[]): string | null {
+/** The window that gets focus when the focused one goes: the topmost shown one. */
+export function topVisible(windows: AppWindow[]): string | null {
   return windows.findLast((w) => !w.minimized)?.id ?? null;
 }
 

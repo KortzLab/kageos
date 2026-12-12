@@ -1,4 +1,5 @@
 .menu {
+  animation: menu-in var(--duration-fast) var(--ease-out);
   position: fixed;
   z-index: 10000;
   min-width: 220px;
@@ -23,6 +24,10 @@
   font-size: var(--text-13);
   text-align: left;
   cursor: pointer;
+}
+
+.item {
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .item:hover,
@@ -55,4 +60,23 @@
   height: 1px;
   margin: var(--space-1) 0;
   background: var(--border);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* The start menu opens upwards from the taskbar. */
+.menu[data-above='true'] {
+  animation-name: menu-up;
+}
+
+@keyframes menu-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }

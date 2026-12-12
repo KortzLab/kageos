@@ -73,6 +73,7 @@ export function Menu({ label, entries, at, above = false, header, onClose }: Pro
       role="menu"
       aria-label={label}
       className={styles.menu}
+      data-above={above}
       style={{ left: position.x, top: position.y }}
       onKeyDown={onKeyDown}
       onContextMenu={(event) => {

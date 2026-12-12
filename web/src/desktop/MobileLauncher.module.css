@@ -42,6 +42,7 @@
 }
 
 .content {
+  animation: app-in var(--duration-slow) var(--ease-out);
   flex: 1;
   overflow: auto;
   background: var(--surface);
@@ -57,6 +58,7 @@
 }
 
 .app {
+  transition: background-color var(--duration-fast) var(--ease-out);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -79,4 +81,11 @@
   height: 56px;
   border-radius: var(--radius-window);
   background: var(--surface-raised);
+}
+
+@keyframes app-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
