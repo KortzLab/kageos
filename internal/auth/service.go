@@ -530,3 +530,77 @@ func truncate(s string, n int) string {
 var dummyHash = sync.OnceValue(func() string {
 	return hashPassword("kageos timing equaliser")
 })
+
+// ErrNoAccount means no account has that username.
+var ErrNoAccount = errors.New("no such account")
+
+// ResetPassword sets a new password for an account, for recovery from the
+// command line. It also lifts any lockout and ends every session, so
+// someone who knew the old password is signed out.
+func (s *Service) ResetPassword(ctx context.Context, username, password string) error {
+	if err := validatePassword(password); err != nil {
+		return err
+	}
+	hash := hashPassword(password)
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			"UPDATE accounts SET password_hash = ?, failed_logins = 0, locked_until = 0 WHERE username = ?", hash, username)
+		if ok, err := affectedOne(res, err); err != nil || !ok {
+			return errors.Join(err, ErrNoAccount)
+		}
+		_, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE account_id = (SELECT id FROM accounts WHERE username = ?)", username)
+		return err
+	})
+}
+
+// Reenrolment is a new second factor for an account.
+type Reenrolment struct {
+	TOTPSecret    string
+	TOTPURL       string
+	RecoveryCodes []string
+}
+
+// ResetSecondFactor replaces an account's TOTP secret and recovery codes,
+// for when the authenticator is lost, and ends every session.
+func (s *Service) ResetSecondFactor(ctx context.Context, username string) (Reenrolment, error) {
+	key, err := newTOTPKey("KageOS", s.Hostname)
+	if err != nil {
+		return Reenrolment{}, err
+	}
+	codes, hashes := newRecoveryCodes()
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
+		var id int64
+		err := tx.QueryRowContext(ctx, "SELECT id FROM accounts WHERE username = ?", username).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNoAccount
+		}
+		if err != nil {
+			return err
+		}
+		statements := []struct {
+			query string
+			args  []any
+		}{
+			{"UPDATE accounts SET totp_secret = ?, totp_last_step = 0, failed_logins = 0, locked_until = 0 WHERE id = ?",
+				[]any{s.Box.Seal([]byte(key.Secret()), totpPurpose), id}},
+			{"DELETE FROM recovery_codes WHERE account_id = ?", []any{id}},
+			{"DELETE FROM sessions WHERE account_id = ?", []any{id}},
+		}
+		for _, st := range statements {
+			if _, err := tx.ExecContext(ctx, st.query, st.args...); err != nil {
+				return err
+			}
+		}
+		for _, h := range hashes {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO recovery_codes (account_id, code_hash) VALUES (?, ?)", id, h); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return Reenrolment{}, err
+	}
+	s.Log.Warn("second factor reset from the command line", "username", username)
+	return Reenrolment{TOTPSecret: key.Secret(), TOTPURL: key.URL(), RecoveryCodes: codes}, nil
+}
