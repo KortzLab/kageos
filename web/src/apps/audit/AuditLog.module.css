@@ -1,0 +1,161 @@
+.audit {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  container-type: inline-size;
+}
+
+.toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.filter select {
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-13);
+}
+
+.note {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-3);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--text-13);
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  height: 32px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  font-weight: 500;
+  text-align: left;
+}
+
+.table td {
+  height: 32px;
+  overflow: hidden;
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table th,
+.table td {
+  padding-right: var(--space-3);
+}
+
+.time {
+  width: 110px;
+  color: var(--text-muted);
+}
+
+.actor {
+  width: 110px;
+}
+
+.result {
+  width: 80px;
+}
+
+.ip {
+  width: 120px;
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+}
+
+.target {
+  font-family: var(--font-mono);
+  font-size: var(--text-12);
+}
+
+.module {
+  color: var(--text-muted);
+}
+
+.detail {
+  display: block;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-12);
+  text-overflow: ellipsis;
+}
+
+.via {
+  color: var(--text-muted);
+}
+
+.badge {
+  font-size: var(--text-12);
+  font-weight: 500;
+}
+
+.badge[data-result='ok'] {
+  color: var(--success);
+}
+
+.badge[data-result='failed'] {
+  color: var(--danger);
+}
+
+.badge[data-result='denied'] {
+  color: var(--warning);
+}
+
+.empty {
+  color: var(--text-muted);
+  font-size: var(--text-13);
+  text-align: center;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3) 0;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@container (max-width: 640px) {
+  .ip,
+  .time {
+    display: none;
+  }
+}

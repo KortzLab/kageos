@@ -111,6 +111,13 @@ test('set up, use the terminal, sign out and sign in again', async ({ page }) =>
     await expect(files.getByRole('navigation', { name: 'Path' }).locator('[aria-current="page"]')).toHaveText('ubuntu');
     await files.getByRole('button', { name: 'Close' }).click();
 
+    // The changes are in the audit log, with who made them.
+    await page.getByRole('list', { name: 'Apps' }).getByRole('button', { name: 'Audit log' }).dblclick();
+    const audit = page.getByRole('region', { name: 'Audit log' });
+    await expect(audit.getByRole('row').filter({ hasText: 'upload' }).filter({ hasText: '/home/ubuntu/e2e/hello.txt' })).toBeVisible();
+    await expect(audit.getByRole('row').filter({ hasText: 'save' }).first()).toContainText('admin');
+    await audit.getByRole('button', { name: 'Close' }).click();
+
     await terminal.locator('.xterm').click();
     await page.keyboard.type('cat ~/e2e/hello.txt\n');
     await expect(output).toContainText('edited line');

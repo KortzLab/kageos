@@ -30,11 +30,39 @@ function toApiError(response: Response, body: unknown): ApiError {
   );
 }
 
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
+/**
+ * Asks the person to confirm their password and code, resolving true once
+ * they have and false if they cancel. Set by the signed-in app.
+ */
+export type Confirmer = () => Promise<boolean>;
+
+let confirmer: Confirmer | null = null;
+
+/** Sets who asks for confirmation when a destructive action needs it. */
+export function setConfirmer(next: Confirmer | null) {
+  confirmer = next;
+}
+
 /**
  * Sends a request to the kaged API and returns the decoded JSON body, or
  * undefined for 204 No Content. The body is unknown: callers validate it.
+ * A destructive action the server wants confirmed first is retried once
+ * the person confirms.
  */
-export async function request(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<unknown> {
+export async function request(method: Method, path: string, body?: unknown): Promise<unknown> {
+  try {
+    return await send(method, path, body);
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'confirmation_required' && confirmer && (await confirmer())) {
+      return send(method, path, body);
+    }
+    throw error;
+  }
+}
+
+async function send(method: Method, path: string, body?: unknown): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(path, {

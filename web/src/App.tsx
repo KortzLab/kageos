@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { fetchSession, fetchSetupComplete, type Account } from './auth/api';
 import { AuthLayout } from './auth/AuthLayout';
+import { ConfirmIdentity } from './auth/ConfirmIdentity';
 import { Login } from './auth/Login';
 import { SessionWatch, type EndReason } from './auth/SessionWatch';
 import { formatMinutes } from './auth/sessionTimeout';
@@ -69,6 +70,7 @@ export function App() {
   return (
     <>
       <Desktop username={account.username} />
+      <ConfirmIdentity />
       <SessionWatch
         account={account}
         onEnd={(reason) => {

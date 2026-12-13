@@ -1,7 +1,9 @@
-import { ChartLineIcon, EyeIcon, FileTextIcon, FolderIcon, GearIcon, ListBulletsIcon, TerminalWindowIcon, type Icon } from '@phosphor-icons/react';
+import { ChartLineIcon, ClipboardTextIcon, EyeIcon, FileTextIcon, FolderIcon, GearIcon, HourglassMediumIcon, ListBulletsIcon, TerminalWindowIcon, type Icon } from '@phosphor-icons/react';
 import type { ComponentType } from 'react';
 
+import { AuditLog } from './audit/AuditLog';
 import { Editor } from './editor/Editor';
+import { Jobs } from './jobs/Jobs';
 import { FileManager } from './files/FileManager';
 import { baseName, pathFromState } from './files/paths';
 import { Monitor } from './monitor/Monitor';
@@ -71,6 +73,8 @@ export const apps: readonly AppDefinition[] = [
   },
   { id: 'monitor', title: 'System monitor', icon: ChartLineIcon, size: { width: 860, height: 620 }, Component: Monitor },
   { id: 'tasks', title: 'Task manager', icon: ListBulletsIcon, size: { width: 920, height: 600 }, Component: TaskManager },
+  { id: 'jobs', title: 'Jobs', icon: HourglassMediumIcon, size: { width: 900, height: 560 }, Component: Jobs },
+  { id: 'audit', title: 'Audit log', icon: ClipboardTextIcon, size: { width: 960, height: 600 }, Component: AuditLog },
   { id: 'settings', title: 'Settings', icon: GearIcon, size: { width: 720, height: 560 }, Component: Settings },
 ];
 
