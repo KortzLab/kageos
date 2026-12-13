@@ -15,7 +15,8 @@ docker compose -f compose.dev.yaml run --rm check sh -c \
 	 CGO_ENABLED=0 go test -c -o /src/$dir/services.test ./internal/services &&
 	 CGO_ENABLED=0 go test -c -o /src/$dir/docker.test ./internal/docker &&
 	 CGO_ENABLED=0 go test -c -o /src/$dir/compose.test ./internal/compose &&
-	 CGO_ENABLED=0 go test -c -o /src/$dir/sites.test ./internal/sites" >/dev/null
+	 CGO_ENABLED=0 go test -c -o /src/$dir/sites.test ./internal/sites &&
+	 CGO_ENABLED=0 go test -c -o /src/$dir/deploys.test ./internal/deploys" >/dev/null
 
 failed=0
 run() {
@@ -121,6 +122,22 @@ else
 fi
 docker rm -f "nginx-$$" "pebble-$$" >/dev/null
 docker network rm "$network" >/dev/null
+
+# Deploying a real repository as a systemd service, run as its own user.
+printf 'deploy as a service: '
+printf 'FROM debian:12\nRUN apt-get update -qq && apt-get install -qq -y --no-install-recommends systemd systemd-sysv dbus git python3 procps ca-certificates >/dev/null && useradd --create-home appuser\nSTOPSIGNAL SIGRTMIN+3\nCMD ["/sbin/init"]\n' |
+	docker build -q -t kageos-systemd-debian-12-deploy - >/dev/null
+docker run -d --name "deploy-$$" --privileged --cgroupns=host -v "$out:/t:ro" kageos-systemd-debian-12-deploy >/dev/null
+sleep 6
+if result=$(docker exec -e KAGEOS_DEPLOY_TEST=appuser "deploy-$$" /t/deploys.test -test.run TestDeploy -test.v 2>&1); then
+	printf '%s\n' "$result" | grep -E 'deployed commit' | sed 's/^ *[a-z_]*\.go:[0-9]*: //' | tr '\n' ' '
+	echo ok
+else
+	echo FAILED
+	printf '%s\n' "$result" | tail -25
+	failed=1
+fi
+docker rm -f "deploy-$$" >/dev/null
 
 # Installing Docker Engine from Docker's repositories, in a container that
 # boots systemd so the service can start.

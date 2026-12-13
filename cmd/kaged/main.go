@@ -24,6 +24,7 @@ import (
 	"github.com/KortzLab/kageos/internal/certs"
 	"github.com/KortzLab/kageos/internal/compose"
 	"github.com/KortzLab/kageos/internal/config"
+	"github.com/KortzLab/kageos/internal/deploys"
 	"github.com/KortzLab/kageos/internal/docker"
 	"github.com/KortzLab/kageos/internal/files"
 	"github.com/KortzLab/kageos/internal/httpapi"
@@ -178,6 +179,7 @@ func run(configPath string) error {
 			Catalogue:     &catalogue.Catalogue{URL: cfg.Catalogue.URL},
 			Sites:         siteManager,
 			ACME:          acmeConfig,
+			Deploys:       &deploys.Manager{DB: db, Box: box, Paths: deploys.DefaultPaths, Now: time.Now, LinuxUsers: sysusers.Mappable, Systemctl: deploys.SystemSystemctl},
 			Terminal:      terminals,
 			Snippets:      &terminal.Snippets{DB: db, Now: time.Now},
 			Stream:        newStreamHub(log, jobManager),
