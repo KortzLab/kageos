@@ -25,6 +25,7 @@ import (
 	"github.com/KortzLab/kageos/internal/jobs"
 	"github.com/KortzLab/kageos/internal/packages"
 	"github.com/KortzLab/kageos/internal/services"
+	"github.com/KortzLab/kageos/internal/sites"
 	"github.com/KortzLab/kageos/internal/stream"
 	"github.com/KortzLab/kageos/internal/terminal"
 )
@@ -52,6 +53,10 @@ type Options struct {
 	// Compose keeps Compose projects; Catalogue lists ready-made ones.
 	Compose   *compose.Store
 	Catalogue *catalogue.Catalogue
+	// Sites keeps the websites nginx serves; ACME says where certificates
+	// come from.
+	Sites *sites.Manager
+	ACME  sites.ACME
 	// InstallDocker installs Docker Engine, writing progress to out.
 	InstallDocker func(ctx context.Context, out io.Writer) error
 	Terminal      *terminal.Manager
@@ -128,6 +133,7 @@ func New(o Options) http.Handler {
 	a.registerAccountRoutes(mux)
 	a.registerDockerRoutes(mux)
 	a.registerComposeRoutes(mux)
+	a.registerSiteRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such endpoint.")

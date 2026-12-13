@@ -32,8 +32,10 @@ type Config struct {
 	Session Session `toml:"session"`
 	// Catalogue is where the app catalogue is read from.
 	Catalogue Catalogue `toml:"catalogue"`
-	Terminal  Terminal  `toml:"terminal"`
-	Files     Files     `toml:"files"`
+	// ACME is where site certificates come from.
+	ACME     ACME     `toml:"acme"`
+	Terminal Terminal `toml:"terminal"`
+	Files    Files    `toml:"files"`
 }
 
 // Files configures the file manager.
@@ -54,6 +56,14 @@ type Log struct {
 type TLS struct {
 	CertFile string `toml:"cert_file"`
 	KeyFile  string `toml:"key_file"`
+}
+
+// ACME configures certificates for sites.
+type ACME struct {
+	// DirectoryURL is the ACME directory; Let's Encrypt unless set.
+	DirectoryURL string `toml:"directory_url"`
+	// Email gets expiry notices from the certificate authority; optional.
+	Email string `toml:"email"`
 }
 
 // Catalogue configures the app catalogue.
@@ -161,6 +171,8 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 		{"KAGEOS_TLS_CERT_FILE", &cfg.TLS.CertFile},
 		{"KAGEOS_TLS_KEY_FILE", &cfg.TLS.KeyFile},
 		{"KAGEOS_CATALOGUE_URL", &cfg.Catalogue.URL},
+		{"KAGEOS_ACME_DIRECTORY_URL", &cfg.ACME.DirectoryURL},
+		{"KAGEOS_ACME_EMAIL", &cfg.ACME.Email},
 	}
 	for _, s := range strs {
 		if v := getenv(s.name); v != "" {

@@ -7,10 +7,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"syscall"
@@ -30,6 +32,7 @@ import (
 	"github.com/KortzLab/kageos/internal/procs"
 	"github.com/KortzLab/kageos/internal/secrets"
 	"github.com/KortzLab/kageos/internal/services"
+	"github.com/KortzLab/kageos/internal/sites"
 	"github.com/KortzLab/kageos/internal/store"
 	"github.com/KortzLab/kageos/internal/stream"
 	"github.com/KortzLab/kageos/internal/sysinfo"
@@ -124,6 +127,20 @@ func run(configPath string) error {
 		packageManager = nil
 	}
 
+	siteManager := &sites.Manager{
+		DB: db, Now: time.Now, Nginx: sites.SystemNginx{},
+		// Outside the data directory: nginx, which runs unprivileged, reads
+		// the webroot, and sites keep their certificates if KageOS is
+		// uninstalled.
+		Paths: sites.DefaultPaths,
+	}
+	acmeConfig := sites.ACME{DirectoryURL: cfg.ACME.DirectoryURL, Email: cfg.ACME.Email, AccountDir: filepath.Join(cfg.DataDir, "acme")}
+	if _, err := exec.LookPath("nginx"); err == nil {
+		if err := siteManager.Prepare(); err != nil {
+			log.Warn("preparing nginx for sites failed", "err", err)
+		}
+	}
+
 	fileClient, err := files.NewClient()
 	if err != nil {
 		return err
@@ -159,6 +176,8 @@ func run(configPath string) error {
 			InstallDocker: docker.Install,
 			Compose:       &compose.Store{Dir: filepath.Join(cfg.DataDir, "compose")},
 			Catalogue:     &catalogue.Catalogue{URL: cfg.Catalogue.URL},
+			Sites:         siteManager,
+			ACME:          acmeConfig,
 			Terminal:      terminals,
 			Snippets:      &terminal.Snippets{DB: db, Now: time.Now},
 			Stream:        newStreamHub(log, jobManager),
@@ -188,6 +207,7 @@ func run(configPath string) error {
 		return err
 	}
 	go every(ctx, time.Hour, func() { pruneSessions(ctx, authSvc, log) })
+	go every(ctx, 12*time.Hour, func() { renewCertificates(ctx, siteManager, acmeConfig, auditLog, log) })
 
 	select {
 	case err := <-serveErr:
@@ -285,4 +305,17 @@ func loadCertificate(cfg config.Config) (tls.Certificate, error) {
 		return cert, nil
 	}
 	return certs.SelfSigned(filepath.Join(cfg.DataDir, "tls"), time.Now())
+}
+
+// renewCertificates renews site certificates that expire within a month,
+// recording each renewal and failure in the audit log.
+func renewCertificates(ctx context.Context, m *sites.Manager, c sites.ACME, auditLog *audit.Log, log *slog.Logger) {
+	renewed, err := m.RenewDue(ctx, c, io.Discard)
+	for _, domain := range renewed {
+		auditLog.Record(ctx, audit.Entry{Actor: "kaged", Module: "sites", Action: "renew certificate", Target: domain})
+	}
+	if err != nil {
+		log.Warn("certificate renewal failed", "err", err)
+		auditLog.Record(ctx, audit.Entry{Actor: "kaged", Module: "sites", Action: "renew certificate", Result: audit.Failed, Detail: err.Error()})
+	}
 }

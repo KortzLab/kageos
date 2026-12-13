@@ -14,7 +14,8 @@ docker compose -f compose.dev.yaml run --rm check sh -c \
 	"CGO_ENABLED=0 go test -c -o /src/$dir/packages.test ./internal/packages &&
 	 CGO_ENABLED=0 go test -c -o /src/$dir/services.test ./internal/services &&
 	 CGO_ENABLED=0 go test -c -o /src/$dir/docker.test ./internal/docker &&
-	 CGO_ENABLED=0 go test -c -o /src/$dir/compose.test ./internal/compose" >/dev/null
+	 CGO_ENABLED=0 go test -c -o /src/$dir/compose.test ./internal/compose &&
+	 CGO_ENABLED=0 go test -c -o /src/$dir/sites.test ./internal/sites" >/dev/null
 
 failed=0
 run() {
@@ -92,6 +93,34 @@ if [ -f "$catalogue/catalogue.json" ]; then
 else
 	echo "catalogue with docker compose: skipped, no catalogue checkout at $catalogue"
 fi
+
+# Sites through the real nginx, with a certificate from Pebble, Let's
+# Encrypt's ACME test server. Pebble accepts any challenge here, since it
+# cannot reach the test container by name; the test checks the challenge
+# folder over HTTP itself.
+printf 'sites with nginx and ACME: '
+network="kageos-acme-$$"
+docker network create "$network" >/dev/null
+docker run -d --name "pebble-$$" --network "$network" --network-alias pebble -e PEBBLE_VA_ALWAYS_VALID=1 \
+	ghcr.io/letsencrypt/pebble:latest >/dev/null
+image="kageos-systemd-debian-12"
+printf 'FROM debian:12\nRUN apt-get update -qq && apt-get install -qq -y --no-install-recommends systemd systemd-sysv dbus nginx curl ca-certificates >/dev/null\nSTOPSIGNAL SIGRTMIN+3\nCMD ["/sbin/init"]\n' |
+	docker build -q -t "$image-nginx" - >/dev/null
+docker run -d --name "nginx-$$" --network "$network" --privileged --cgroupns=host -v "$out:/t:ro" "$image-nginx" >/dev/null
+sleep 6
+# Pebble's certificate is signed by its own test CA, which lego trusts here.
+docker exec "nginx-$$" sh -c 'curl -fsS https://raw.githubusercontent.com/letsencrypt/pebble/main/test/certs/pebble.minica.pem -o /tmp/pebble.pem'
+if result=$(docker exec -e KAGEOS_ACME_TEST=https://pebble:14000/dir -e LEGO_CA_CERTIFICATES=/tmp/pebble.pem "nginx-$$" \
+	/t/sites.test -test.run TestNginxAndACME -test.v 2>&1); then
+	printf '%s\n' "$result" | grep -E 'certificate issued' | sed 's/^ *[a-z_]*\.go:[0-9]*: //' | tr '\n' ' '
+	echo ok
+else
+	echo FAILED
+	printf '%s\n' "$result" | tail -25
+	failed=1
+fi
+docker rm -f "nginx-$$" "pebble-$$" >/dev/null
+docker network rm "$network" >/dev/null
 
 # Installing Docker Engine from Docker's repositories, in a container that
 # boots systemd so the service can start.
