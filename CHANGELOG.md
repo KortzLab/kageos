@@ -38,6 +38,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Sites: the Sites app serves reverse proxies, static folders and PHP sites through
   nginx, installing nginx if needed, and gets certificates from Let's Encrypt that renew
   automatically. Every change is checked with `nginx -t` and undone if nginx refuses it.
+- Deploys: apps from Git repositories, built and run as systemd services under their own
+  Linux user, with encrypted environment variables and access tokens. A signed webhook
+  from GitHub, GitLab or anything else deploys on push, and a deploy only succeeds if
+  the app stays up.
 - Installing and removing packages with apt, dnf or pacman, and starting, stopping,
   restarting, enabling and disabling systemd services, through the API. The apps for
   them follow; Docker, sites and databases will use them.
