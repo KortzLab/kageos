@@ -54,6 +54,11 @@ func (a *api) startTerminal(w http.ResponseWriter, r *http.Request, sess auth.Se
 		return
 	}
 	s, err := a.Terminal.Start(sess.AccountID, sess.LinuxUser, uint16(req.Cols), uint16(req.Rows)) //nolint:gosec // checked by validSize
+	target := "as " + sess.LinuxUser
+	if s != nil {
+		target = "session " + s.ID + " as " + sess.LinuxUser
+	}
+	a.record(r, sess, moduleTerminal, "open", target, err)
 	if err != nil {
 		a.writeTerminalError(w, r, err)
 		return
@@ -78,7 +83,9 @@ func (a *api) listTerminals(w http.ResponseWriter, _ *http.Request, sess auth.Se
 }
 
 func (a *api) closeTerminal(w http.ResponseWriter, r *http.Request, sess auth.Session) {
-	if err := a.Terminal.Close(sess.AccountID, r.PathValue("id")); err != nil {
+	err := a.Terminal.Close(sess.AccountID, r.PathValue("id"))
+	a.record(r, sess, moduleTerminal, "close", "session "+r.PathValue("id"), err)
+	if err != nil {
 		a.writeTerminalError(w, r, err)
 		return
 	}

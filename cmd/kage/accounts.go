@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
 	"github.com/KortzLab/kageos/internal/config"
 	"github.com/KortzLab/kageos/internal/secrets"
@@ -22,25 +23,31 @@ import (
 // openAuth opens kaged's database directly. SQLite allows this while kaged
 // runs; the changes take effect for kaged at once.
 func (c *cli) openAuth(ctx context.Context) (*auth.Service, config.Config, func(), error) {
+	svc, cfg, _, done, err := c.openDB(ctx)
+	return svc, cfg, done, err
+}
+
+// openDB is openAuth that also returns the audit log.
+func (c *cli) openDB(ctx context.Context) (*auth.Service, config.Config, *audit.Log, func(), error) {
 	if err := requireRoot(); err != nil {
-		return nil, config.Config{}, nil, err
+		return nil, config.Config{}, nil, nil, err
 	}
 	cfg, err := config.Load(c.configPath, os.Getenv)
 	if err != nil {
-		return nil, cfg, nil, err
+		return nil, cfg, nil, nil, err
 	}
 	db, err := store.Open(ctx, filepath.Join(cfg.DataDir, "kageos.db"))
 	if err != nil {
-		return nil, cfg, nil, err
+		return nil, cfg, nil, nil, err
 	}
 	if err := store.Migrate(ctx, db, store.Schema); err != nil {
 		_ = db.Close()
-		return nil, cfg, nil, err
+		return nil, cfg, nil, nil, err
 	}
 	box, err := secrets.Load(filepath.Join(cfg.DataDir, "secret.key"))
 	if err != nil {
 		_ = db.Close()
-		return nil, cfg, nil, err
+		return nil, cfg, nil, nil, err
 	}
 	hostname, _ := os.Hostname()
 	svc := auth.New(auth.Options{
@@ -49,7 +56,7 @@ func (c *cli) openAuth(ctx context.Context) (*auth.Service, config.Config, func(
 		IdleTimeout:     cfg.Session.IdleTimeout.Duration,
 		AbsoluteTimeout: cfg.Session.AbsoluteTimeout.Duration,
 	})
-	return svc, cfg, func() { _ = db.Close() }, nil
+	return svc, cfg, audit.New(db, slog.New(slog.NewTextHandler(io.Discard, nil)), nil), func() { _ = db.Close() }, nil
 }
 
 // setupLink prints a new one-time setup link. kaged prints one when it
@@ -126,12 +133,14 @@ func (c *cli) resetPassword(ctx context.Context, args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	svc, _, done, err := c.openAuth(ctx)
+	svc, _, log, done, err := c.openDB(ctx)
 	if err != nil {
 		return err
 	}
 	defer done()
-	if err := svc.ResetPassword(ctx, args[0], password); err != nil {
+	err = svc.ResetPassword(ctx, args[0], password)
+	recordCLI(ctx, log, "reset password", args[0], err)
+	if err != nil {
 		return accountError(err, args[0])
 	}
 	c.printf("The password of %s was changed and all of its sessions were ended.\n", args[0])
@@ -144,12 +153,13 @@ func (c *cli) resetSecondFactor(ctx context.Context, args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	svc, _, done, err := c.openAuth(ctx)
+	svc, _, log, done, err := c.openDB(ctx)
 	if err != nil {
 		return err
 	}
 	defer done()
 	r, err := svc.ResetSecondFactor(ctx, args[0])
+	recordCLI(ctx, log, "reset two-factor authentication", args[0], err)
 	if err != nil {
 		return accountError(err, args[0])
 	}
@@ -190,4 +200,14 @@ func accountError(err error, username string) error {
 		return errors.New(verr.Message)
 	}
 	return err
+}
+
+// recordCLI writes an audit entry for an account change made with kage.
+// The actor is root on the server; the target names the panel account.
+func recordCLI(ctx context.Context, log *audit.Log, action, username string, err error) {
+	result, detail := audit.ResultOf(err)
+	log.Record(ctx, audit.Entry{
+		Actor: "root", Module: "auth", Action: action, Target: "account " + username,
+		Result: result, Detail: detail, Via: audit.ViaCLI,
+	})
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -372,5 +373,97 @@ func TestSessionActivityAndTimeout(t *testing.T) {
 	srv.clock.t = srv.clock.t.Add(2 * time.Minute)
 	if rec := browser.send(http.MethodGet, "/api/auth/session", nil); rec.Code != http.StatusUnauthorized {
 		t.Errorf("session 11 minutes after activity status = %d, want 401", rec.Code)
+	}
+}
+
+func TestAuditLogRecordsActions(t *testing.T) {
+	srv := newTestServer(t)
+	token, err := srv.auth.PrepareSetup(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	browser := &session{t: t, h: srv.h, ip: "192.0.2.10"}
+	runSetup(t, browser, token, srv.clock.now())
+	browser.send(http.MethodPut, "/api/auth/session-timeout", map[string]int{"minutes": 30})
+
+	// A failed sign-in from elsewhere names what was typed.
+	stranger := &session{t: t, h: srv.h, ip: "198.51.100.9"}
+	stranger.send(http.MethodPost, "/api/auth/login", map[string]string{"username": "root", "password": "guess", "code": "000000"})
+
+	rec := browser.send(http.MethodGet, "/api/audit", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("audit status = %d", rec.Code)
+	}
+	got := decode[[]auditEntry](t, rec)
+	if len(got) != 3 {
+		t.Fatalf("audit = %+v", got)
+	}
+	want := []struct{ actor, ip, action, target, result string }{
+		{"root", "198.51.100.9", "sign-in", "", "denied"},
+		{"admin", "192.0.2.10", "set session timeout", "30 minutes", "ok"},
+		{"admin", "192.0.2.10", "setup", "linux user alice", "ok"},
+	}
+	for i, w := range want {
+		e := got[i]
+		if e.Actor != w.actor || e.IP != w.ip || e.Action != w.action || e.Target != w.target || e.Result != w.result || e.Module != "auth" {
+			t.Errorf("entry %d = %+v, want %+v", i, e, w)
+		}
+	}
+	if strings.Contains(rec.Body.String(), "guess") {
+		t.Error("the audit log contains a typed password")
+	}
+
+	rec = browser.send(http.MethodGet, "/api/audit?module=files", nil)
+	if got := decode[[]auditEntry](t, rec); len(got) != 0 {
+		t.Errorf("module filter gave %+v", got)
+	}
+}
+
+func TestDestructiveActionsNeedConfirmation(t *testing.T) {
+	srv := newTestServer(t).with(func(o *Options) { o.Packages = &fakePackages{} })
+	token, err := srv.auth.PrepareSetup(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	browser := &session{t: t, h: srv.h, ip: "192.0.2.10"}
+	result := runSetup(t, browser, token, srv.clock.now())
+	remove := map[string]any{"names": []string{"nginx"}}
+
+	rec := browser.send(http.MethodPost, "/api/packages/remove", remove)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), confirmationRequired) {
+		t.Fatalf("remove unconfirmed = %d %s", rec.Code, rec.Body)
+	}
+
+	srv.clock.t = srv.clock.t.Add(30 * time.Second)
+	if rec := browser.send(http.MethodPost, "/api/auth/confirm", map[string]string{
+		"password": "wrong horse battery", "code": totpCode(t, result.secret, srv.clock.now()),
+	}); rec.Code != http.StatusUnauthorized {
+		t.Errorf("confirm with a wrong password status = %d, want 401", rec.Code)
+	}
+	if rec := browser.send(http.MethodPost, "/api/auth/confirm", map[string]string{
+		"password": "correct horse battery", "code": totpCode(t, result.secret, srv.clock.now()),
+	}); rec.Code != http.StatusNoContent {
+		t.Fatalf("confirm status = %d %s", rec.Code, rec.Body)
+	}
+	if rec := browser.send(http.MethodPost, "/api/packages/remove", remove); rec.Code != http.StatusAccepted {
+		t.Errorf("remove after confirming = %d %s", rec.Code, rec.Body)
+	}
+
+	// Five minutes later it asks again.
+	srv.clock.t = srv.clock.t.Add(5 * time.Minute)
+	browser.send(http.MethodPost, "/api/auth/activity", nil)
+	if rec := browser.send(http.MethodPost, "/api/packages/remove", remove); rec.Code != http.StatusForbidden {
+		t.Errorf("remove after the confirmation expired = %d", rec.Code)
+	}
+
+	got := decode[[]auditEntry](t, browser.send(http.MethodGet, "/api/audit", nil))
+	var actions []string
+	for _, e := range got {
+		actions = append(actions, e.Action+" "+e.Result)
+	}
+	for _, want := range []string{"remove denied", "confirm failed", "confirm ok"} {
+		if !slices.Contains(actions, want) {
+			t.Errorf("audit has %q, want %q among them", actions, want)
+		}
 	}
 }

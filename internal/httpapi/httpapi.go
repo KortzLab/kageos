@@ -16,8 +16,12 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
 	"github.com/KortzLab/kageos/internal/files"
+	"github.com/KortzLab/kageos/internal/jobs"
+	"github.com/KortzLab/kageos/internal/packages"
+	"github.com/KortzLab/kageos/internal/services"
 	"github.com/KortzLab/kageos/internal/stream"
 	"github.com/KortzLab/kageos/internal/terminal"
 )
@@ -34,8 +38,13 @@ const maxBodyBytes = 64 << 10
 
 // Options holds what the handlers need.
 type Options struct {
-	DB       *sql.DB
-	Auth     *auth.Service
+	DB    *sql.DB
+	Auth  *auth.Service
+	Audit *audit.Log
+	Jobs  *jobs.Manager
+	// Packages is nil where no supported package manager exists.
+	Packages packages.Manager
+	Services services.Manager
 	Terminal *terminal.Manager
 	Snippets *terminal.Snippets
 	Stream   *stream.Hub
@@ -78,6 +87,17 @@ func New(o Options) http.Handler {
 	mux.HandleFunc("GET /api/auth/session", a.requireSession(a.session))
 	mux.HandleFunc("GET /api/auth/sessions", a.requireSession(a.sessions))
 	mux.HandleFunc("POST /api/auth/activity", a.requireSession(a.activity))
+	mux.Handle("POST /api/auth/confirm", a.signInLimit.wrap(a.requireSession(a.confirm)))
+	mux.HandleFunc("GET /api/audit", a.requireSession(a.listAudit))
+	mux.HandleFunc("GET /api/jobs", a.requireSession(a.listJobs))
+	mux.HandleFunc("GET /api/jobs/{id}", a.requireSession(a.getJob))
+	mux.HandleFunc("POST /api/jobs/{id}/cancel", a.requireSession(a.cancelJob))
+	mux.HandleFunc("GET /api/packages/{name}", a.requireSession(a.packageInfo))
+	mux.HandleFunc("POST /api/packages/install", a.requireSession(a.changePackages(false)))
+	mux.HandleFunc("POST /api/packages/remove", a.requireSession(a.changePackages(true)))
+	mux.HandleFunc("GET /api/services", a.requireSession(a.listServices))
+	mux.HandleFunc("GET /api/services/{name}", a.requireSession(a.getService))
+	mux.HandleFunc("POST /api/services/{name}/{action}", a.requireSession(a.serviceAction))
 	mux.HandleFunc("PUT /api/auth/session-timeout", a.requireSession(a.setSessionTimeout))
 	mux.HandleFunc("DELETE /api/auth/sessions/{id}", a.requireSession(a.revokeSession))
 

@@ -15,8 +15,10 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
 	"github.com/KortzLab/kageos/internal/files"
+	"github.com/KortzLab/kageos/internal/jobs"
 	"github.com/KortzLab/kageos/internal/secrets"
 	"github.com/KortzLab/kageos/internal/store"
 	"github.com/KortzLab/kageos/internal/stream"
@@ -61,6 +63,16 @@ type testServer struct {
 	db    *sql.DB
 	clock *clock
 	auth  *auth.Service
+	jobs  *jobs.Manager
+	opts  Options
+}
+
+// with returns the server rebuilt with changed options, sharing its
+// database, clock and services.
+func (s testServer) with(change func(*Options)) testServer {
+	change(&s.opts)
+	s.h = New(s.opts)
+	return s
 }
 
 func newTestHandler(t *testing.T) (http.Handler, *sql.DB) {
@@ -100,8 +112,11 @@ func newTestServer(t *testing.T) testServer {
 		},
 		Now: c.now,
 	})
-	h := New(Options{
+	jobManager := jobs.NewManager(nil)
+	opts := Options{
 		DB: db, Auth: svc, Static: static, Log: log,
+		Audit:          audit.New(db, log, c.now),
+		Jobs:           jobManager,
 		Terminal:       terminal.NewManager(time.Hour, log),
 		Snippets:       &terminal.Snippets{DB: db, Now: c.now},
 		Stream:         testHub(log),
@@ -109,8 +124,8 @@ func newTestServer(t *testing.T) testServer {
 		Uploads:        files.NewUploads(),
 		MaxUpload:      1 << 20,
 		SessionRecheck: 50 * time.Millisecond,
-	})
-	return testServer{h: h, db: db, clock: c, auth: svc}
+	}
+	return testServer{h: New(opts), db: db, clock: c, auth: svc, jobs: jobManager, opts: opts}
 }
 
 func do(h http.Handler, method, target string) *httptest.ResponseRecorder {

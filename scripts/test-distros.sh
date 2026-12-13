@@ -1,0 +1,62 @@
+#!/bin/sh
+# Runs the tests that change a real system (installing packages, driving
+# systemd) inside throwaway containers of each supported distribution.
+# Needs Docker; builds the test binaries with the dev container.
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+out=$(mktemp -d "$root/.test-distros.XXXXXX")
+trap 'rm -rf "$out"' EXIT
+
+dir=$(basename "$out")
+cd "$root"
+docker compose -f compose.dev.yaml run --rm check sh -c \
+	"CGO_ENABLED=0 go test -c -o /src/$dir/packages.test ./internal/packages &&
+	 CGO_ENABLED=0 go test -c -o /src/$dir/services.test ./internal/services" >/dev/null
+
+failed=0
+run() {
+	image=$1
+	prepare=$2
+	printf 'packages on %s: ' "$image"
+	if result=$(docker run --rm -e KAGEOS_DISTRO_TEST=1 -v "$out:/t:ro" "$image" sh -c \
+		"$prepare >/dev/null 2>&1; /t/packages.test -test.run TestDistro -test.v" 2>&1); then
+		printf '%s\n' "$result" | grep -E 'package manager|installed tree' | sed 's/^ *[a-z_]*\.go:[0-9]*: //' | tr '\n' ' '
+		echo ok
+	else
+		echo FAILED
+		printf '%s\n' "$result" | tail -20
+		failed=1
+	fi
+}
+run debian:12 true
+run ubuntu:24.04 true
+run fedora:latest true
+# A real Arch server has synced package databases.
+run archlinux:latest 'pacman -Sy --noconfirm'
+
+# systemd needs to be the container's init: build a small image that boots
+# it, start it privileged, and run the test inside.
+systemd() {
+	base=$1
+	install=$2
+	printf 'services on %s: ' "$base"
+	image="kageos-systemd-$(echo "$base" | tr ':/' '--')"
+	printf 'FROM %s\nRUN %s\nSTOPSIGNAL SIGRTMIN+3\nCMD ["/sbin/init"]\n' "$base" "$install" |
+		docker build -q -t "$image" - >/dev/null
+	name="$image-$$"
+	docker run -d --name "$name" --privileged --cgroupns=host -e KAGEOS_DISTRO_TEST=1 -v "$out:/t:ro" "$image" >/dev/null
+	sleep 5
+	if result=$(docker exec -e KAGEOS_DISTRO_TEST=1 "$name" /t/services.test -test.run TestSystemd -test.v 2>&1); then
+		printf '%s\n' "$result" | grep -c ': active\|: inactive\|enabled\|disabled' | sed 's/$/ steps checked/' | tr '\n' ' '
+		echo ok
+	else
+		echo FAILED
+		printf '%s\n' "$result" | tail -20
+		failed=1
+	fi
+	docker rm -f "$name" >/dev/null
+}
+systemd debian:12 'apt-get update -qq && apt-get install -qq -y --no-install-recommends systemd systemd-sysv dbus >/dev/null'
+systemd fedora:latest 'dnf install -q -y systemd dbus-broker >/dev/null && dnf clean all >/dev/null'
+exit "$failed"

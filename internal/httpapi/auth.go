@@ -3,8 +3,10 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
+	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
 	"github.com/KortzLab/kageos/internal/sysusers"
 )
@@ -112,6 +114,9 @@ func (a *api) setupComplete(w http.ResponseWriter, r *http.Request) {
 		a.writeServiceError(w, r, err)
 		return
 	}
+	if sess, err := a.Auth.Authenticate(r.Context(), token); err == nil {
+		a.record(r, sess, moduleAuth, "setup", "linux user "+req.LinuxUser, nil)
+	}
 	setSessionCookie(w, token)
 	writeJSON(w, http.StatusOK, map[string][]string{"recovery_codes": codes})
 }
@@ -127,8 +132,19 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := a.Auth.Login(r.Context(), auth.Credentials(req), client(r))
 	if err != nil {
+		// Failed sign-ins name what was typed, not an account, and say why
+		// only as far as the sign-in screen does.
+		if errors.Is(err, auth.ErrInvalidCredentials) {
+			a.Audit.Record(r.Context(), audit.Entry{
+				Actor: clip(req.Username, 64), IP: clientIP(r), Module: moduleAuth, Action: "sign-in",
+				Result: audit.Denied, Detail: err.Error(),
+			})
+		}
 		a.writeServiceError(w, r, err)
 		return
+	}
+	if sess, err := a.Auth.Authenticate(r.Context(), token); err == nil {
+		a.record(r, sess, moduleAuth, "sign-in", "", nil)
 	}
 	setSessionCookie(w, token)
 	w.WriteHeader(http.StatusNoContent)
@@ -136,9 +152,13 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
+		sess, authErr := a.Auth.Authenticate(r.Context(), c.Value)
 		if err := a.Auth.Logout(r.Context(), c.Value); err != nil {
 			a.writeServiceError(w, r, err)
 			return
+		}
+		if authErr == nil {
+			a.record(r, sess, moduleAuth, "sign-out", "", nil)
 		}
 	}
 	clearSessionCookie(w)
@@ -194,7 +214,9 @@ func (a *api) setSessionTimeout(w http.ResponseWriter, r *http.Request, sess aut
 	if decodeJSON(w, r, &req) != nil {
 		return
 	}
-	if err := a.Auth.SetIdleTimeout(r.Context(), sess.AccountID, time.Duration(req.Minutes)*time.Minute); err != nil {
+	err := a.Auth.SetIdleTimeout(r.Context(), sess.AccountID, time.Duration(req.Minutes)*time.Minute)
+	a.record(r, sess, moduleAuth, "set session timeout", strconv.Itoa(req.Minutes)+" minutes", err)
+	if err != nil {
 		a.writeServiceError(w, r, err)
 		return
 	}
@@ -226,7 +248,9 @@ func (a *api) sessions(w http.ResponseWriter, r *http.Request, sess auth.Session
 }
 
 func (a *api) revokeSession(w http.ResponseWriter, r *http.Request, sess auth.Session) {
-	if err := a.Auth.RevokeSession(r.Context(), sess.AccountID, r.PathValue("id")); err != nil {
+	err := a.Auth.RevokeSession(r.Context(), sess.AccountID, r.PathValue("id"))
+	a.record(r, sess, moduleAuth, "revoke session", "session "+r.PathValue("id"), err)
+	if err != nil {
 		if errors.Is(err, auth.ErrNoSession) {
 			writeError(w, http.StatusNotFound, "not_found", "No such session.")
 			return
@@ -235,4 +259,12 @@ func (a *api) revokeSession(w http.ResponseWriter, r *http.Request, sess auth.Se
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// clip shortens what someone typed before it goes into the audit log.
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }

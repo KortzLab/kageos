@@ -1,5 +1,6 @@
 /bin/
 /.test-release.*/
+/.test-distros.*/
 /dist/
 /web/dist/
 /web/node_modules/

@@ -411,6 +411,58 @@ type Session struct {
 	IdleTimeout time.Duration
 	// ExpiresAt is when the session ends however active it is.
 	ExpiresAt time.Time
+	// ConfirmedAt is when the password and code were last confirmed in this
+	// session; zero if never.
+	ConfirmedAt time.Time
+}
+
+// ConfirmFor is how long a confirmation allows destructive actions.
+const ConfirmFor = 5 * time.Minute
+
+// Confirmed reports whether the session confirmed the password and code
+// recently enough for a destructive action.
+func (s *Service) Confirmed(sess Session) bool {
+	return !sess.ConfirmedAt.IsZero() && s.Now().Sub(sess.ConfirmedAt) < ConfirmFor
+}
+
+// Confirm checks the account's password and second factor again, as a
+// guard before destructive actions, and marks the session confirmed. Wrong
+// attempts count towards the same lockout as sign-in.
+func (s *Service) Confirm(ctx context.Context, sess Session, password, code string, c Client) error {
+	var (
+		passwordHash string
+		sealedSecret []byte
+		lockedUntil  int64
+	)
+	err := s.DB.QueryRowContext(ctx, "SELECT password_hash, totp_secret, locked_until FROM accounts WHERE id = ?", sess.AccountID).
+		Scan(&passwordHash, &sealedSecret, &lockedUntil)
+	if err != nil {
+		return err
+	}
+	now := s.Now()
+	if now.Unix() < lockedUntil {
+		_, _ = verifyPassword(dummyHash(), password)
+		return ErrInvalidCredentials
+	}
+	ok, err := verifyPassword(passwordHash, password)
+	if err != nil {
+		return err
+	}
+	if ok {
+		if ok, err = s.useSecondFactor(ctx, sess.AccountID, sealedSecret, code, now); err != nil {
+			return err
+		}
+	}
+	if !ok {
+		return s.recordFailure(ctx, sess.AccountID, c, now)
+	}
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE accounts SET failed_logins = 0, locked_until = 0 WHERE id = ?", sess.AccountID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE sessions SET confirmed_at = ? WHERE id = ?", now.Unix(), sess.ID)
+		return err
+	})
 }
 
 // Authenticate returns the session for a cookie token. Sessions past their
@@ -420,14 +472,14 @@ type Session struct {
 func (s *Service) Authenticate(ctx context.Context, token string) (Session, error) {
 	hash := sha256.Sum256([]byte(token))
 	var (
-		sess                      Session
-		createdAt, lastSeen, idle int64
+		sess                                 Session
+		createdAt, lastSeen, idle, confirmed int64
 	)
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT s.id, s.account_id, a.username, a.linux_user, a.role, s.created_at, s.last_seen_at, a.session_idle_seconds
+		SELECT s.id, s.account_id, a.username, a.linux_user, a.role, s.created_at, s.last_seen_at, a.session_idle_seconds, s.confirmed_at
 		FROM sessions s JOIN accounts a ON a.id = s.account_id
 		WHERE s.token_hash = ?`, hash[:]).
-		Scan(&sess.ID, &sess.AccountID, &sess.Username, &sess.LinuxUser, &sess.Role, &createdAt, &lastSeen, &idle)
+		Scan(&sess.ID, &sess.AccountID, &sess.Username, &sess.LinuxUser, &sess.Role, &createdAt, &lastSeen, &idle, &confirmed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNoSession
 	}
@@ -438,6 +490,9 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 	now := s.Now()
 	sess.IdleTimeout = time.Duration(idle) * time.Second
 	sess.ExpiresAt = time.Unix(createdAt, 0).Add(s.AbsoluteTimeout)
+	if confirmed != 0 {
+		sess.ConfirmedAt = time.Unix(confirmed, 0)
+	}
 	if now.Sub(time.Unix(lastSeen, 0)) > sess.IdleTimeout || now.After(sess.ExpiresAt) {
 		if _, err := s.DB.ExecContext(ctx, "DELETE FROM sessions WHERE id = ?", sess.ID); err != nil {
 			return Session{}, err

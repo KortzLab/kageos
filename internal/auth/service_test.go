@@ -495,3 +495,47 @@ func TestSessionLengthIsCapped(t *testing.T) {
 		t.Errorf("New() timeouts = %v, %v; want %v, %v", svc.AbsoluteTimeout, svc.IdleTimeout, MaxSessionLength, DefaultIdleTimeout)
 	}
 }
+
+func TestConfirm(t *testing.T) {
+	f := newFixture(t)
+	secret, _ := f.setUp(t)
+	token, err := f.svc.Login(f.ctx, Credentials{"admin", "correct horse battery", f.code(t, secret)}, f.client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := f.svc.Authenticate(f.ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.svc.Confirmed(sess) {
+		t.Fatal("a new session counts as confirmed")
+	}
+
+	f.clock.advance(totpPeriod * time.Second)
+	if err := f.svc.Confirm(f.ctx, sess, "wrong password", f.code(t, secret), f.client); !errors.Is(err, ErrInvalidCredentials) {
+		t.Errorf("Confirm(wrong password) error = %v", err)
+	}
+	if err := f.svc.Confirm(f.ctx, sess, "correct horse battery", "000000", f.client); !errors.Is(err, ErrInvalidCredentials) {
+		t.Errorf("Confirm(wrong code) error = %v", err)
+	}
+	if err := f.svc.Confirm(f.ctx, sess, "correct horse battery", f.code(t, secret), f.client); err != nil {
+		t.Fatal(err)
+	}
+	sess, _ = f.svc.Authenticate(f.ctx, token)
+	if !f.svc.Confirmed(sess) {
+		t.Error("the session is not confirmed after Confirm")
+	}
+	f.clock.advance(ConfirmFor)
+	if f.svc.Confirmed(sess) {
+		t.Error("the confirmation outlasted ConfirmFor")
+	}
+
+	// Failures count towards the sign-in lockout.
+	f.clock.advance(totpPeriod * time.Second)
+	for range lockoutThreshold {
+		_ = f.svc.Confirm(f.ctx, sess, "wrong password", "000000", f.client)
+	}
+	if err := f.svc.Confirm(f.ctx, sess, "correct horse battery", f.code(t, secret), f.client); !errors.Is(err, ErrInvalidCredentials) {
+		t.Errorf("Confirm() while locked error = %v", err)
+	}
+}

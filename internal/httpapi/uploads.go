@@ -119,12 +119,13 @@ func (a *api) completeUpload(w http.ResponseWriter, r *http.Request, sess auth.S
 		writeError(w, http.StatusConflict, files.CodeOffset, "The upload is not complete yet.")
 		return
 	}
-	if err := a.Files.FinishUpload(r.Context(), u, up.Temp, up.Path); err != nil {
+	err := a.Files.FinishUpload(r.Context(), u, up.Temp, up.Path)
+	a.record(r, sess, moduleFiles, "upload", up.Path, err)
+	if err != nil {
 		a.writeFileError(w, r, err)
 		return
 	}
 	a.Uploads.Remove(up.ID)
-	a.Log.Info("file uploaded", "account_id", sess.AccountID, "linux_user", u.Name, "path", up.Path, "bytes", up.Size)
 	w.WriteHeader(http.StatusNoContent)
 }
 

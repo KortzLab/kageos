@@ -44,7 +44,7 @@ func (a *api) signalProcess(w http.ResponseWriter, r *http.Request, sess auth.Se
 		return
 	}
 	err = procs.Signal(pid, req.Signal, actor)
-	a.Log.Info("process signal", "account_id", sess.AccountID, "linux_user", sess.LinuxUser, "pid", pid, "signal", req.Signal, "err", err)
+	a.record(r, sess, moduleProcesses, "signal "+req.Signal, "pid "+strconv.Itoa(pid), err)
 	a.writeProcessResult(w, r, sess, err)
 }
 
@@ -70,7 +70,7 @@ func (a *api) reniceProcess(w http.ResponseWriter, r *http.Request, sess auth.Se
 		return
 	}
 	err = procs.SetNice(pid, *req.Nice, actor)
-	a.Log.Info("process niceness", "account_id", sess.AccountID, "linux_user", sess.LinuxUser, "pid", pid, "nice", *req.Nice, "err", err)
+	a.record(r, sess, moduleProcesses, "set niceness "+strconv.Itoa(*req.Nice), "pid "+strconv.Itoa(pid), err)
 	a.writeProcessResult(w, r, sess, err)
 }
 

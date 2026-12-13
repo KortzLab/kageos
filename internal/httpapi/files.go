@@ -205,7 +205,7 @@ func (a *api) downloadFiles(w http.ResponseWriter, r *http.Request, _ auth.Sessi
 // saveFile stores the editor's content. The modified query parameter is
 // the file's modification time when it was opened; the save is refused if
 // the file has changed since. Without it, a new file is created.
-func (a *api) saveFile(w http.ResponseWriter, r *http.Request, _ auth.Session, u sysusers.User) {
+func (a *api) saveFile(w http.ResponseWriter, r *http.Request, sess auth.Session, u sysusers.User) {
 	p, ok := queryPath(w, r)
 	if !ok {
 		return
@@ -219,6 +219,7 @@ func (a *api) saveFile(w http.ResponseWriter, r *http.Request, _ auth.Session, u
 		}
 	}
 	e, err := a.Files.Write(r.Context(), u, p, modified, http.MaxBytesReader(w, r.Body, files.MaxEditSize+1))
+	a.record(r, sess, moduleFiles, "save", p, err)
 	if err != nil {
 		a.writeFileError(w, r, err)
 		return
@@ -240,6 +241,10 @@ func (a *api) searchFiles(w http.ResponseWriter, r *http.Request, _ auth.Session
 	writeJSON(w, http.StatusOK, l)
 }
 
+// destructiveFileOps cannot be undone, so they need a recent confirmation
+// of the password and code. Moving to the trash can be undone.
+var destructiveFileOps = map[string]bool{"empty-trash": true}
+
 // fileOperation handles the POST endpoints that run one helper operation
 // with a JSON request and report only success.
 func (a *api) fileOperation(op string, newRequest func() any, paths func(any) []string) http.HandlerFunc {
@@ -254,8 +259,11 @@ func (a *api) fileOperation(op string, newRequest func() any, paths func(any) []
 				return
 			}
 		}
+		if destructiveFileOps[op] && !a.requireConfirmed(w, r, sess, moduleFiles, op, strings.Join(paths(req), ", ")) {
+			return
+		}
 		err := a.Files.Do(r.Context(), u, op, req)
-		a.Log.Info("file operation", "op", op, "account_id", sess.AccountID, "linux_user", u.Name, "paths", paths(req), "err", err)
+		a.record(r, sess, moduleFiles, op, strings.Join(paths(req), ", "), err)
 		if err != nil {
 			a.writeFileError(w, r, err)
 			return

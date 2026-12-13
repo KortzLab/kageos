@@ -16,13 +16,17 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
 	"github.com/KortzLab/kageos/internal/certs"
 	"github.com/KortzLab/kageos/internal/config"
 	"github.com/KortzLab/kageos/internal/files"
 	"github.com/KortzLab/kageos/internal/httpapi"
+	"github.com/KortzLab/kageos/internal/jobs"
+	"github.com/KortzLab/kageos/internal/packages"
 	"github.com/KortzLab/kageos/internal/procs"
 	"github.com/KortzLab/kageos/internal/secrets"
+	"github.com/KortzLab/kageos/internal/services"
 	"github.com/KortzLab/kageos/internal/store"
 	"github.com/KortzLab/kageos/internal/stream"
 	"github.com/KortzLab/kageos/internal/sysinfo"
@@ -96,6 +100,27 @@ func run(configPath string) error {
 		LinuxUsers:      sysusers.Mappable,
 	})
 
+	auditLog := audit.New(db, log, nil)
+	jobManager := jobs.NewManager(func(info jobs.Info) {
+		spec := info.Spec()
+		result, detail := audit.OK, ""
+		if info.State != jobs.Succeeded {
+			result, detail = audit.Failed, info.Error
+		}
+		auditLog.Record(context.Background(), audit.Entry{
+			AccountID: spec.AccountID, Actor: spec.Actor, IP: spec.IP, Module: spec.Module,
+			Action: spec.Action, Target: spec.Target, Result: result, Detail: detail,
+		})
+	})
+
+	// Without a supported package manager, the modules that install
+	// software say so; the rest of KageOS works.
+	packageManager, err := packages.Detect()
+	if err != nil {
+		log.Warn("installing software is unavailable", "err", err)
+		packageManager = nil
+	}
+
 	fileClient, err := files.NewClient()
 	if err != nil {
 		return err
@@ -123,9 +148,13 @@ func run(configPath string) error {
 		Handler: httpapi.New(httpapi.Options{
 			DB:        db,
 			Auth:      authSvc,
+			Audit:     auditLog,
+			Jobs:      jobManager,
+			Packages:  packageManager,
+			Services:  services.NewSystemd(),
 			Terminal:  terminals,
 			Snippets:  &terminal.Snippets{DB: db, Now: time.Now},
-			Stream:    newStreamHub(log),
+			Stream:    newStreamHub(log, jobManager),
 			Files:     fileClient,
 			Uploads:   uploads,
 			MaxUpload: cfg.Files.MaxUploadBytes,
@@ -213,8 +242,11 @@ func pruneSessions(ctx context.Context, svc *auth.Service, log *slog.Logger) {
 }
 
 // newStreamHub registers the live data browsers can subscribe to.
-func newStreamHub(log *slog.Logger) *stream.Hub {
+func newStreamHub(log *slog.Logger, jobManager *jobs.Manager) *stream.Hub {
 	hub := stream.NewHub(log)
+	hub.Register("jobs", time.Second, func() stream.Producer {
+		return func(context.Context) (any, error) { return jobManager.List(), nil }
+	})
 	hub.Register("metrics", time.Second, func() stream.Producer {
 		var c sysinfo.Collector
 		return func(ctx context.Context) (any, error) { return c.Collect(ctx) }
