@@ -46,6 +46,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   repository); create databases and users with generated passwords; run read-only
   queries as an account that can only read, or statements that change data after a
   confirmation; dump, download and restore databases.
+- Backups: restic backup plans for folders and database dumps, to a local folder,
+  S3-compatible storage or an SFTP server, hourly, daily, weekly or by hand, keeping
+  daily, weekly and monthly snapshots; restores into a new folder, never over live
+  files.
 - Installing and removing packages with apt, dnf or pacman, and starting, stopping,
   restarting, enabling and disabling systemd services, through the API. The apps for
   them follow; Docker, sites and databases will use them.
