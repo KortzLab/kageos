@@ -30,6 +30,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   inside one; pulls and removes images; and removes volumes and networks. Where Docker
   is missing, it installs Docker Engine with the Compose plugin from Docker's official
   repository.
+- Compose projects and an app catalogue: the Docker app installs WordPress, Nextcloud,
+  Gitea, n8n, Uptime Kuma, PostgreSQL and Redis with one click, generating their
+  passwords, and edits, starts, stops, updates and deletes Compose projects. Files are
+  checked with the Compose parser, and settings that give a container the server are
+  pointed out.
 - Installing and removing packages with apt, dnf or pacman, and starting, stopping,
   restarting, enabling and disabling systemd services, through the API. The apps for
   them follow; Docker, sites and databases will use them.

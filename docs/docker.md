@@ -39,3 +39,35 @@ for good. Docker's built-in networks cannot be removed.
 
 Viewers can see containers, their output and use, images, volumes and
 networks. Changing anything needs change access to Docker.
+
+## Apps
+
+The **Apps** tab lists ready-made apps from the KageOS app catalogue:
+WordPress, Nextcloud, Gitea, n8n, Uptime Kuma, PostgreSQL and Redis.
+Choosing one shows its settings and the exact Compose file that will run.
+Passwords and keys left empty are generated on the server and kept in the
+project's `.env` file, readable by root only. Installing saves the app as a
+project and starts it; the progress shows in the Jobs app.
+
+The catalogue is read from
+`https://raw.githubusercontent.com/KortzLab/kageos-catalogue/main`. To use a
+mirror or your own, set `[catalogue] url` in `/etc/kageos/kageos.toml` or
+`KAGEOS_CATALOGUE_URL`.
+
+## Projects
+
+The **Projects** tab lists Compose projects: the ones KageOS keeps, in
+`/var/lib/kageos/compose/<name>`, which you can edit, and others Docker
+runs, which are only shown. Saving checks the file with the Compose parser
+and refuses it with the parser's message if it is not valid. It also
+points out settings that give a container the server: privileged mode,
+the host's network or processes, and mounts of system folders or the
+Docker socket. These are allowed, since some tools need them, but worth a
+second look.
+
+- **Start** runs `docker compose up` and waits until the services are
+  running or healthy.
+- **Stop** runs `docker compose down`; volumes and files stay.
+- **Update images** pulls newer images; **Start** then uses them.
+- **Delete** stops the project and removes its files. Named volumes, which
+  hold its data, stay until you remove them in the Volumes tab.
