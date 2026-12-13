@@ -111,8 +111,10 @@ test('set up, use the terminal, sign out and sign in again', async ({ page, brow
     await expect(files.getByRole('navigation', { name: 'Path' }).locator('[aria-current="page"]')).toHaveText('ubuntu');
     await files.getByRole('button', { name: 'Close' }).click();
 
-    // The changes are in the audit log, with who made them.
-    await page.getByRole('list', { name: 'Apps' }).getByRole('button', { name: 'Audit log' }).dblclick();
+    // The changes are in the audit log, with who made them. Its icon may
+    // sit under the terminal, so it opens from the start menu.
+    await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByRole('menuitem', { name: 'Audit log' }).click();
     const audit = page.getByRole('region', { name: 'Audit log' });
     await expect(audit.getByRole('row').filter({ hasText: 'upload' }).filter({ hasText: '/home/ubuntu/e2e/hello.txt' })).toBeVisible();
     await expect(audit.getByRole('row').filter({ hasText: 'save' }).first()).toContainText('admin');

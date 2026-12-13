@@ -604,7 +604,6 @@ function PlanForm({ plan, onClose }: { plan: Plan | null; onClose: (created?: { 
             min={0}
             max={1000}
             defaultValue={plan?.keepDaily ?? 7}
-            hint="Snapshots, one per day."
           />
           <TextField
             label="Keep weekly"

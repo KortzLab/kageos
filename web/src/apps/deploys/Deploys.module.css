@@ -180,6 +180,11 @@
   animation: pop-in var(--duration) var(--ease-out);
 }
 
+/* A tall form scrolls; its fields keep their size. */
+.dialog > * {
+  flex-shrink: 0;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

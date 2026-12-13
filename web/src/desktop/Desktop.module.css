@@ -12,10 +12,15 @@
   left: 0;
 }
 
+/* Icons run down the screen and wrap into further columns, so every app
+   stays reachable however many there are. */
 .icons {
   display: flex;
   flex-direction: column;
+  flex-wrap: wrap;
+  align-content: flex-start;
   gap: var(--space-2);
+  height: 100%;
   margin: 0;
   padding: var(--space-4);
   list-style: none;
