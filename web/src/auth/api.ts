@@ -1,4 +1,5 @@
 import { ApiError, isRecord, request } from '../lib/api';
+import { isLevel, type Level, type Permissions } from './permissions';
 
 export interface Account {
   username: string;
@@ -10,6 +11,8 @@ export interface Account {
   sessionTimeoutMinutes: number;
   /** When the session ends however active it is. */
   sessionExpiresAt: Date;
+  /** The account's level in every module. */
+  permissions: Permissions;
 }
 
 export interface LinuxUser {
@@ -141,6 +144,7 @@ export async function fetchSession(): Promise<Account | null> {
     home: typeof body.home === 'string' ? body.home : '',
     sessionTimeoutMinutes: count(body.session_timeout_minutes),
     sessionExpiresAt: date(body.session_expires_at),
+    permissions: parsePermissions(body.permissions),
   };
 }
 
@@ -194,4 +198,62 @@ export async function fetchSessions(): Promise<SessionInfo[]> {
 
 export async function revokeSession(id: string): Promise<void> {
   await request('DELETE', `/api/auth/sessions/${encodeURIComponent(id)}`);
+}
+
+/** Reads per-module levels; a missing or malformed map grants nothing. */
+export function parsePermissions(value: unknown): Permissions {
+  const out: Record<string, Level> = {};
+  if (isRecord(value)) {
+    for (const [module, level] of Object.entries(value)) {
+      if (isLevel(level)) {
+        out[module] = level;
+      }
+    }
+  }
+  return out;
+}
+
+export interface InvitationEnrolment {
+  username: string;
+  linuxUser: string;
+  role: string;
+  totpSecret: string;
+  totpUrl: string;
+  hostname: string;
+  sessionTimeoutMinutes: number;
+  sessionMaxHours: number;
+}
+
+export async function startEnrolment(token: string): Promise<InvitationEnrolment> {
+  const body = record(await request('POST', '/api/enrol/start', { token }));
+  return {
+    username: text(body.username),
+    linuxUser: text(body.linux_user),
+    role: text(body.role),
+    totpSecret: text(body.totp_secret),
+    totpUrl: text(body.totp_url),
+    hostname: text(body.hostname),
+    sessionTimeoutMinutes: count(body.session_timeout_minutes),
+    sessionMaxHours: count(body.session_max_hours),
+  };
+}
+
+export interface EnrolInput {
+  token: string;
+  password: string;
+  code: string;
+  sessionTimeoutMinutes: number;
+}
+
+/** Creates the invited account, signs it in and returns its recovery codes. */
+export async function completeEnrolment(input: EnrolInput): Promise<string[]> {
+  const body = record(
+    await request('POST', '/api/enrol/complete', {
+      token: input.token,
+      password: input.password,
+      code: input.code,
+      session_timeout_minutes: input.sessionTimeoutMinutes,
+    }),
+  );
+  return list(body.recovery_codes).map(text);
 }

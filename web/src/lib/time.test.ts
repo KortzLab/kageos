@@ -16,4 +16,11 @@ describe('formatRelative', () => {
   ])('%i seconds ago is "%s"', (secondsAgo, want) => {
     expect(formatRelative(new Date(now.getTime() - secondsAgo * 1000), now)).toBe(want);
   });
+
+  it('formats the future too', () => {
+    const now = new Date('2026-12-13T10:00:00Z');
+    expect(formatRelative(new Date('2026-12-14T09:00:00Z'), now)).toBe('in 23 hours');
+    expect(formatRelative(new Date('2026-12-13T10:30:00Z'), now)).toBe('in 30 minutes');
+    expect(formatRelative(new Date('2026-12-13T10:00:30Z'), now)).toBe('just now');
+  });
 });

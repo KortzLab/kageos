@@ -3,15 +3,28 @@ import { act, render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 
+import { PermissionsContext, type Permissions } from '../auth/permissions';
 import { StreamProvider, type Stream } from '../lib/stream';
 import { ThemeProvider } from '../lib/ThemeProvider';
 
-/** Renders with a fresh query client that does not retry, as each test needs. */
-export function renderWithQuery(ui: ReactNode) {
+/** An admin's permissions: every module. */
+export const adminPermissions: Permissions = Object.fromEntries(
+  ['files', 'terminal', 'processes', 'packages', 'services', 'docker', 'sites', 'databases', 'backups', 'assistant', 'accounts'].map(
+    (m) => [m, 'write'],
+  ),
+);
+
+/**
+ * Renders with a fresh query client that does not retry, as each test
+ * needs, signed in with an admin's permissions unless others are given.
+ */
+export function renderWithQuery(ui: ReactNode, permissions: Permissions = { ...adminPermissions, audit: 'read' }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <ThemeProvider>{ui}</ThemeProvider>
+      <PermissionsContext value={permissions}>
+        <ThemeProvider>{ui}</ThemeProvider>
+      </PermissionsContext>
     </QueryClientProvider>,
   );
 }

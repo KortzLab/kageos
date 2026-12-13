@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { fetchSession, fetchSetupComplete, type Account } from './auth/api';
 import { AuthLayout } from './auth/AuthLayout';
 import { ConfirmIdentity } from './auth/ConfirmIdentity';
+import { EnrolWizard } from './auth/EnrolWizard';
 import { Login } from './auth/Login';
+import { PermissionsContext } from './auth/permissions';
 import { SessionWatch, type EndReason } from './auth/SessionWatch';
 import { formatMinutes } from './auth/sessionTimeout';
 import { useSignOut } from './auth/useSignOut';
@@ -17,7 +19,8 @@ import { FormError } from './ui/FormError';
 /** Shows setup until the first account exists, then sign-in, then the desktop. */
 export function App() {
   const queryClient = useQueryClient();
-  const [setupToken] = useState(takeSetupToken);
+  const [setupToken] = useState(() => takeToken('/setup'));
+  const [inviteToken, setInviteToken] = useState(() => takeToken('/enrol'));
   const setup = useQuery({ queryKey: ['setup'], queryFn: fetchSetupComplete });
   const session = useQuery({ queryKey: ['session'], queryFn: fetchSession, enabled: setup.data === true });
   // Why the last session ended, shown on the sign-in screen.
@@ -53,6 +56,17 @@ export function App() {
       <SetupWizard token={setupToken} onDone={() => void queryClient.invalidateQueries({ queryKey: ['setup'] })} />
     );
   }
+  if (inviteToken) {
+    return (
+      <EnrolWizard
+        token={inviteToken}
+        onDone={() => {
+          setInviteToken('');
+          void queryClient.invalidateQueries({ queryKey: ['session'] });
+        }}
+      />
+    );
+  }
   if (session.isPending) {
     return null;
   }
@@ -68,7 +82,7 @@ export function App() {
   }
   const account = session.data;
   return (
-    <>
+    <PermissionsContext value={account.permissions}>
       <Desktop username={account.username} />
       <ConfirmIdentity />
       <SessionWatch
@@ -77,16 +91,17 @@ export function App() {
           end(account, reason);
         }}
       />
-    </>
+    </PermissionsContext>
   );
 }
 
 /**
- * Reads the token from a setup link (/setup#<token>) and removes it from the
- * address bar and history, so it is not left behind in the browser.
+ * Reads the token from a setup or invitation link (/setup#<token>,
+ * /enrol#<token>) and removes it from the address bar and history, so it
+ * is not left behind in the browser.
  */
-function takeSetupToken(): string {
-  if (window.location.pathname !== '/setup') {
+function takeToken(path: string): string {
+  if (window.location.pathname !== path) {
     return '';
   }
   const token = window.location.hash.slice(1);

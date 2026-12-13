@@ -1,6 +1,8 @@
-import { ChartLineIcon, ClipboardTextIcon, EyeIcon, FileTextIcon, FolderIcon, GearIcon, HourglassMediumIcon, ListBulletsIcon, TerminalWindowIcon, type Icon } from '@phosphor-icons/react';
+import { ChartLineIcon, ClipboardTextIcon, EyeIcon, FileTextIcon, FolderIcon, GearIcon, HourglassMediumIcon, ListBulletsIcon, TerminalWindowIcon, UsersIcon, type Icon } from '@phosphor-icons/react';
 import type { ComponentType } from 'react';
 
+import { can, jobModules, type Permissions } from '../auth/permissions';
+import { Accounts } from './accounts/Accounts';
 import { AuditLog } from './audit/AuditLog';
 import { Editor } from './editor/Editor';
 import { Jobs } from './jobs/Jobs';
@@ -38,11 +40,22 @@ export interface AppDefinition {
   hidden?: boolean;
   /** A window title taken from the window's state, such as a file name. */
   windowTitle?: (state: unknown) => string | undefined;
+  /** Whether an account may use the app; omitted means everyone. */
+  allowed?: (p: Permissions) => boolean;
+}
+
+/** The apps an account may use. */
+export function allowedApps(p: Permissions): AppDefinition[] {
+  return apps.filter((app) => app.allowed?.(p) ?? true);
 }
 
 /** The title for one of an app's windows. */
 export function titleOf(app: AppDefinition, state: unknown): string {
   return app.windowTitle?.(state) ?? app.title;
+}
+
+function readsFiles(p: Permissions): boolean {
+  return can(p, 'files', 'read');
 }
 
 function fileTitle(state: unknown): string | undefined {
@@ -51,8 +64,15 @@ function fileTitle(state: unknown): string | undefined {
 }
 
 export const apps: readonly AppDefinition[] = [
-  { id: 'terminal', title: 'Terminal', icon: TerminalWindowIcon, size: { width: 900, height: 560 }, Component: TerminalApp },
-  { id: 'files', title: 'Files', icon: FolderIcon, size: { width: 920, height: 600 }, Component: FileManager },
+  {
+    id: 'terminal',
+    title: 'Terminal',
+    icon: TerminalWindowIcon,
+    size: { width: 900, height: 560 },
+    Component: TerminalApp,
+    allowed: (p) => can(p, 'terminal', 'write'),
+  },
+  { id: 'files', title: 'Files', icon: FolderIcon, size: { width: 920, height: 600 }, Component: FileManager, allowed: readsFiles },
   {
     id: 'editor',
     title: 'Editor',
@@ -60,6 +80,7 @@ export const apps: readonly AppDefinition[] = [
     size: { width: 860, height: 620 },
     Component: Editor,
     hidden: true,
+    allowed: readsFiles,
     windowTitle: fileTitle,
   },
   {
@@ -69,12 +90,42 @@ export const apps: readonly AppDefinition[] = [
     size: { width: 760, height: 560 },
     Component: Viewer,
     hidden: true,
+    allowed: readsFiles,
     windowTitle: fileTitle,
   },
   { id: 'monitor', title: 'System monitor', icon: ChartLineIcon, size: { width: 860, height: 620 }, Component: Monitor },
-  { id: 'tasks', title: 'Task manager', icon: ListBulletsIcon, size: { width: 920, height: 600 }, Component: TaskManager },
-  { id: 'jobs', title: 'Jobs', icon: HourglassMediumIcon, size: { width: 900, height: 560 }, Component: Jobs },
-  { id: 'audit', title: 'Audit log', icon: ClipboardTextIcon, size: { width: 960, height: 600 }, Component: AuditLog },
+  {
+    id: 'tasks',
+    title: 'Task manager',
+    icon: ListBulletsIcon,
+    size: { width: 920, height: 600 },
+    Component: TaskManager,
+    allowed: (p) => can(p, 'processes', 'read'),
+  },
+  {
+    id: 'jobs',
+    title: 'Jobs',
+    icon: HourglassMediumIcon,
+    size: { width: 900, height: 560 },
+    Component: Jobs,
+    allowed: (p) => jobModules.some((m) => can(p, m, 'read')),
+  },
+  {
+    id: 'audit',
+    title: 'Audit log',
+    icon: ClipboardTextIcon,
+    size: { width: 960, height: 600 },
+    Component: AuditLog,
+    allowed: (p) => can(p, 'audit', 'read'),
+  },
+  {
+    id: 'accounts',
+    title: 'Accounts',
+    icon: UsersIcon,
+    size: { width: 980, height: 620 },
+    Component: Accounts,
+    allowed: (p) => can(p, 'accounts', 'read'),
+  },
   { id: 'settings', title: 'Settings', icon: GearIcon, size: { width: 720, height: 560 }, Component: Settings },
 ];
 

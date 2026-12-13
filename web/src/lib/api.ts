@@ -30,7 +30,7 @@ function toApiError(response: Response, body: unknown): ApiError {
   );
 }
 
-type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 /**
  * Asks the person to confirm their password and code, resolving true once

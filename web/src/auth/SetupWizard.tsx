@@ -387,7 +387,18 @@ function AuthenticatorStep({
   );
 }
 
-function RecoveryCodes({ codes, hostname, onDone }: { codes: string[]; hostname: string; onDone: () => void }) {
+/** The last step of setup and of accepting an invitation. */
+export function RecoveryCodes({
+  codes,
+  hostname,
+  step = { number: 4, of: totalSteps },
+  onDone,
+}: {
+  codes: string[];
+  hostname: string;
+  step?: { number: number; of: number };
+  onDone: () => void;
+}) {
   const [stored, setStored] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -404,7 +415,7 @@ function RecoveryCodes({ codes, hostname, onDone }: { codes: string[]; hostname:
   return (
     <AuthLayout
       title="Save your recovery codes"
-      step={{ number: 4, of: totalSteps, label: 'Recovery codes' }}
+      step={{ ...step, label: 'Recovery codes' }}
       description="If you lose your authenticator, each of these codes signs you in once in its place. They are not shown again; store them somewhere other than your phone."
     >
       <ul className={styles.codes} aria-label="Recovery codes">

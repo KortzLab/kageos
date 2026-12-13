@@ -1,7 +1,8 @@
 import { ArrowLeftIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 
-import { apps, appsById, titleOf } from '../apps/registry';
+import { allowedApps, titleOf } from '../apps/registry';
+import { usePermissions } from '../auth/permissions';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { BrandMark } from '../ui/BrandMark';
 import styles from './MobileLauncher.module.css';
@@ -19,7 +20,8 @@ export function MobileLauncher() {
     setConfirmBack(false);
     setOpenId(null);
   }
-  const app = openId ? appsById.get(openId) : undefined;
+  const allowed = allowedApps(usePermissions());
+  const app = openId ? allowed.find((a) => a.id === openId) : undefined;
 
   if (app) {
     return (
@@ -79,7 +81,7 @@ export function MobileLauncher() {
       </header>
       <main className={styles.content}>
         <ul className={styles.grid} aria-label="Apps">
-          {apps
+          {allowed
             .filter((a) => !a.hidden)
             .map((a) => (
             <li key={a.id}>

@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useReducer, useState } from 'react';
 
-import { apps, appsById } from '../apps/registry';
+import { allowedApps, type AppDefinition } from '../apps/registry';
+import { usePermissions } from '../auth/permissions';
 import { useSignOut } from '../auth/useSignOut';
 import { useMediaQuery } from '../lib/hooks';
 import { exitDuration, prefersMotion } from '../lib/motion';
@@ -29,9 +30,6 @@ import {
 } from './windows';
 
 const MOBILE_QUERY = '(max-width: 767px)';
-const knownApps = new Set(apps.map((app) => app.id));
-/** The apps people open directly; others open from within an app. */
-const listedApps = apps.filter((app) => !app.hidden);
 
 /** The signed-in workspace: windows on wide screens, one app at a time on narrow ones. */
 export function Desktop({ username }: { username: string }) {
@@ -54,9 +52,11 @@ function desktopBounds(): Bounds {
   return { width: window.innerWidth, height: Math.max(0, window.innerHeight - TASKBAR_HEIGHT) };
 }
 
-function restoredState(username: string): WindowsState {
+/** The saved layout, keeping only windows of apps the account may still use. */
+function restoredState({ username, allowed }: { username: string; allowed: readonly AppDefinition[] }): WindowsState {
   const state = initialState(desktopBounds());
-  return windowsReducer(state, { type: 'restore', windows: loadLayout(localStorage, layoutKey(username), knownApps) });
+  const known = new Set(allowed.map((app) => app.id));
+  return windowsReducer(state, { type: 'restore', windows: loadLayout(localStorage, layoutKey(username), known) });
 }
 
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
@@ -66,7 +66,11 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
 type Popup = { kind: 'start' | 'context'; at: { x: number; y: number } } | { kind: 'palette' } | null;
 
 function WindowedDesktop({ username }: { username: string }) {
-  const [state, dispatch] = useReducer(windowsReducer, username, restoredState);
+  const permissions = usePermissions();
+  const allowed = allowedApps(permissions);
+  /** The apps people open directly; others open from within an app. */
+  const listedApps = allowed.filter((app) => !app.hidden);
+  const [state, dispatch] = useReducer(windowsReducer, { username, allowed }, restoredState);
   const [snapPreview, setSnapPreview] = useState<SnapPlacement | null>(null);
   const [popup, setPopup] = useState<Popup>(null);
   const { theme, setTheme } = useTheme();
@@ -98,7 +102,7 @@ function WindowedDesktop({ username }: { username: string }) {
   }, [state.windows, username]);
 
   function openApp(appId: string, appState?: unknown) {
-    const app = appsById.get(appId);
+    const app = allowed.find((a) => a.id === appId);
     if (app) {
       dispatch({ type: 'open', appId, size: app.size, state: appState });
     }
@@ -263,7 +267,7 @@ function WindowedDesktop({ username }: { username: string }) {
         </ul>
 
         {state.windows.map((win, i) => {
-          const app = appsById.get(win.appId);
+          const app = allowed.find((a) => a.id === win.appId);
           return (
             app && (
               <WindowFrame

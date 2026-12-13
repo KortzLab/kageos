@@ -15,6 +15,7 @@ function account(overrides: Partial<Account> = {}): Account {
     home: '/root',
     sessionTimeoutMinutes: 15,
     sessionExpiresAt: new Date(start.getTime() + 24 * 3600_000),
+    permissions: {},
     ...overrides,
   };
 }

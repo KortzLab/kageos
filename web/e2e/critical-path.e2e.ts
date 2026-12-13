@@ -13,7 +13,7 @@ function watchConsole(page: Page, errors: string[]) {
   });
 }
 
-test('set up, use the terminal, sign out and sign in again', async ({ page }) => {
+test('set up, use the terminal, sign out and sign in again', async ({ page, browser }) => {
   const cspErrors: string[] = [];
   watchConsole(page, cspErrors);
   let recoveryCodes: string[] = [];
@@ -142,6 +142,44 @@ test('set up, use the terminal, sign out and sign in again', async ({ page }) =>
     await page.getByRole('button', { name: 'Sign in' }).click();
     // The shell kept running while signed out, and its window comes back.
     await expect(output).toContainText('again-2');
+  });
+
+  await test.step('invite a viewer, who gets no terminal', async () => {
+    await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByRole('menuitem', { name: 'Accounts' }).click();
+    const accounts = page.getByRole('region', { name: 'Accounts' });
+    await accounts.getByRole('button', { name: /Invite someone/ }).click();
+    const form = accounts.getByRole('form', { name: 'Invite someone' });
+    await form.getByLabel('Username').fill('vic');
+    await form.getByLabel('Role').selectOption('viewer');
+    await form.getByLabel('Linux user').selectOption('ubuntu');
+    await form.getByRole('button', { name: 'Create invitation' }).click();
+    const link = await accounts.locator('code').innerText();
+    expect(link).toMatch(/\/enrol#/);
+
+    // The invited person, in a browser of their own.
+    const theirs = await browser.newContext({ ignoreHTTPSErrors: true });
+    const vic = await theirs.newPage();
+    watchConsole(vic, cspErrors);
+    await vic.goto(link);
+    await expect(vic.getByRole('heading', { name: 'Welcome, vic' })).toBeVisible();
+    await vic.getByLabel('Password', { exact: true }).fill(password);
+    await vic.getByLabel('Confirm password').fill(password);
+    await vic.getByRole('button', { name: 'Continue' }).click();
+    const secret = await vic.getByLabel('Secret key').innerText();
+    await vic.getByLabel('Authentication code').fill(totp(secret));
+    await vic.getByRole('button', { name: 'Create account' }).click();
+    await vic.getByLabel('I have stored these codes somewhere safe').check();
+    await vic.getByRole('button', { name: 'Open the desktop' }).click();
+
+    const apps = vic.getByRole('list', { name: 'Apps' });
+    await expect(apps.getByRole('button', { name: 'Files' })).toBeVisible();
+    await expect(apps.getByRole('button', { name: 'Terminal' })).toHaveCount(0);
+    await expect(apps.getByRole('button', { name: 'Accounts' })).toHaveCount(0);
+    await theirs.close();
+
+    // The admin's list shows the new account.
+    await accounts.getByRole('button', { name: 'Close' }).click();
   });
 
   expect(cspErrors, 'content security policy violations').toEqual([]);
