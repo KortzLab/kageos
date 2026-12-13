@@ -18,9 +18,10 @@ var totpOpts = totp.ValidateOpts{
 	Algorithm: otp.AlgorithmSHA1,
 }
 
-func newTOTPKey(issuer, account string) (*otp.Key, error) {
+// newTOTPKey makes a TOTP key named "KageOS" in authenticator apps.
+func newTOTPKey(account string) (*otp.Key, error) {
 	return totp.Generate(totp.GenerateOpts{
-		Issuer:      issuer,
+		Issuer:      "KageOS",
 		AccountName: account,
 		Period:      totpPeriod,
 		Digits:      totpOpts.Digits,

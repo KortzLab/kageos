@@ -52,6 +52,9 @@ type accountResponse struct {
 	// and SessionExpiresAt when it ends regardless.
 	SessionTimeout   int       `json:"session_timeout_minutes"`
 	SessionExpiresAt time.Time `json:"session_expires_at"`
+	// Permissions are the account's level in every module, for the desktop
+	// to show only what it can use.
+	Permissions map[string]string `json:"permissions"`
 }
 
 func (a *api) setupStatus(w http.ResponseWriter, r *http.Request) {
@@ -189,6 +192,7 @@ func (a *api) session(w http.ResponseWriter, _ *http.Request, sess auth.Session)
 	resp := accountResponse{
 		Username: sess.Username, LinuxUser: sess.LinuxUser, Role: sess.Role,
 		SessionTimeout: int(sess.IdleTimeout / time.Minute), SessionExpiresAt: sess.ExpiresAt.UTC(),
+		Permissions: levels(sess.Permissions),
 	}
 	if u, err := sysusers.Lookup(sess.LinuxUser); err == nil {
 		resp.Home = u.Home

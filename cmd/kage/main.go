@@ -27,6 +27,11 @@ commands:
   setup-link [-host h]    print a new one-time setup link, before the first account exists
   reset-password <user>   set a new password for a panel account
   reset-2fa <user>        replace a panel account's authenticator and recovery codes
+  accounts                list the panel accounts
+  set-linux-user <account> <linux user>
+                          change the Linux user an account's terminals and files run as
+  set-role <account> <admin|operator|viewer>
+                          change an account's role
   logs [journalctl args]  follow the kaged log
   update                  install the latest release
   uninstall [-yes]        remove KageOS, leaving everything it configured in place
@@ -64,6 +69,7 @@ func main() {
 var commands = map[string]bool{
 	"status": true, "setup-link": true, "reset-password": true, "reset-2fa": true,
 	"logs": true, "update": true, "uninstall": true, "version": true, "help": true,
+	"accounts": true, "set-linux-user": true, "set-role": true,
 }
 
 // commandFlags accepts a command written as a flag, such as "kage --update"
@@ -124,6 +130,12 @@ func (c *cli) run(ctx context.Context, args []string) int {
 		err = c.resetPassword(ctx, rest)
 	case "reset-2fa":
 		err = c.resetSecondFactor(ctx, rest)
+	case "accounts":
+		err = c.listAccounts(ctx, rest)
+	case "set-linux-user":
+		err = c.setLinuxUser(ctx, rest)
+	case "set-role":
+		err = c.setRole(ctx, rest)
 	case "logs":
 		err = c.logs(rest)
 	case "update":

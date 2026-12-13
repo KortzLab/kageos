@@ -127,3 +127,16 @@ func TestGroupKey(t *testing.T) {
 		t.Errorf("groupKey() = %q", got)
 	}
 }
+
+func TestAccountCommands(t *testing.T) {
+	dir := t.TempDir()
+	if r := runKage(t, dir, "", "accounts"); r.code != 0 || !strings.Contains(r.out, "ACCOUNT") {
+		t.Errorf("accounts = %+v", r)
+	}
+	if r := runKage(t, dir, "", "set-role", "nobody", "viewer"); r.code != 1 || !strings.Contains(r.err, `no panel account is called "nobody"`) {
+		t.Errorf("set-role for a missing account = %+v", r)
+	}
+	if r := runKage(t, dir, "", "set-linux-user", "nobody"); r.code != 2 {
+		t.Errorf("set-linux-user without a user = %+v", r)
+	}
+}

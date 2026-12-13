@@ -40,11 +40,8 @@ type auditEntry struct {
 }
 
 // listAudit returns audit entries, newest first: ?module= filters,
-// ?before=<id> pages back. Admins only.
-func (a *api) listAudit(w http.ResponseWriter, r *http.Request, sess auth.Session) {
-	if !requireAdmin(w, sess) {
-		return
-	}
+// ?before=<id> pages back.
+func (a *api) listAudit(w http.ResponseWriter, r *http.Request, _ auth.Session) {
 	q := r.URL.Query()
 	before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
 	limit, _ := strconv.Atoi(q.Get("limit"))

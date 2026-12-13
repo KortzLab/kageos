@@ -22,9 +22,9 @@ func (a *api) packageManager(w http.ResponseWriter) (packages.Manager, bool) {
 }
 
 // packageInfo reports whether a package is installed, and which version.
-func (a *api) packageInfo(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+func (a *api) packageInfo(w http.ResponseWriter, r *http.Request, _ auth.Session) {
 	m, ok := a.packageManager(w)
-	if !ok || !requireAdmin(w, sess) {
+	if !ok {
 		return
 	}
 	name := r.PathValue("name")
@@ -45,7 +45,7 @@ func (a *api) packageInfo(w http.ResponseWriter, r *http.Request, sess auth.Sess
 func (a *api) changePackages(remove bool) func(http.ResponseWriter, *http.Request, auth.Session) {
 	return func(w http.ResponseWriter, r *http.Request, sess auth.Session) {
 		m, ok := a.packageManager(w)
-		if !ok || !requireAdmin(w, sess) {
+		if !ok {
 			return
 		}
 		var req struct {

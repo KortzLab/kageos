@@ -18,6 +18,7 @@ import (
 	"github.com/KortzLab/kageos/internal/config"
 	"github.com/KortzLab/kageos/internal/secrets"
 	"github.com/KortzLab/kageos/internal/store"
+	"github.com/KortzLab/kageos/internal/sysusers"
 )
 
 // openAuth opens kaged's database directly. SQLite allows this while kaged
@@ -55,6 +56,7 @@ func (c *cli) openDB(ctx context.Context) (*auth.Service, config.Config, *audit.
 		Log:             slog.New(slog.NewTextHandler(io.Discard, nil)),
 		IdleTimeout:     cfg.Session.IdleTimeout.Duration,
 		AbsoluteTimeout: cfg.Session.AbsoluteTimeout.Duration,
+		LinuxUsers:      sysusers.Mappable,
 	})
 	return svc, cfg, audit.New(db, slog.New(slog.NewTextHandler(io.Discard, nil)), nil), func() { _ = db.Close() }, nil
 }
@@ -210,4 +212,75 @@ func recordCLI(ctx context.Context, log *audit.Log, action, username string, err
 		Actor: "root", Module: "auth", Action: action, Target: "account " + username,
 		Result: result, Detail: detail, Via: audit.ViaCLI,
 	})
+}
+
+func (c *cli) listAccounts(ctx context.Context, args []string) error {
+	if len(args) != 0 {
+		return errUsage
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	svc, _, done, err := c.openAuth(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	list, err := svc.Accounts(ctx)
+	if err != nil {
+		return err
+	}
+	c.printf("%-20s %-9s %-16s %-9s %s\n", "ACCOUNT", "ROLE", "LINUX USER", "STATE", "LAST SEEN")
+	for _, a := range list {
+		state, seen := "active", "never"
+		if a.Disabled {
+			state = "disabled"
+		}
+		if !a.LastSeen.IsZero() {
+			seen = a.LastSeen.Local().Format("2006-01-02 15:04")
+		}
+		c.printf("%-20s %-9s %-16s %-9s %s\n", a.Username, a.Role, a.LinuxUser, state, seen)
+	}
+	return nil
+}
+
+func (c *cli) setLinuxUser(ctx context.Context, args []string) error {
+	if len(args) != 2 {
+		return errUsage
+	}
+	return c.changeAccount(ctx, args[0], "set linux user "+args[1], auth.AccountChange{LinuxUser: &args[1]},
+		fmt.Sprintf("%s now runs terminals and file operations as %s. Its sessions were ended.", args[0], args[1]))
+}
+
+func (c *cli) setRole(ctx context.Context, args []string) error {
+	if len(args) != 2 {
+		return errUsage
+	}
+	return c.changeAccount(ctx, args[0], "set role "+args[1], auth.AccountChange{Role: &args[1]},
+		fmt.Sprintf("%s is now %s. Its sessions were ended.", args[0], args[1]))
+}
+
+func (c *cli) changeAccount(ctx context.Context, username, action string, change auth.AccountChange, done string) error {
+	if err := requireRoot(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	svc, _, log, closeDB, err := c.openDB(ctx)
+	if err != nil {
+		return err
+	}
+	defer closeDB()
+	id, err := svc.AccountID(ctx, username)
+	if err == nil {
+		err = svc.UpdateAccount(ctx, id, change)
+	}
+	recordCLI(ctx, log, action, username, err)
+	if errors.Is(err, auth.ErrLastAdmin) {
+		return errors.New("this is the only admin; make another account an admin first")
+	}
+	if err != nil {
+		return accountError(err, username)
+	}
+	c.println(done)
+	return nil
 }

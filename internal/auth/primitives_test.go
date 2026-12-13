@@ -89,7 +89,7 @@ func TestValidatePassword(t *testing.T) {
 }
 
 func TestVerifyTOTP(t *testing.T) {
-	key, err := newTOTPKey("KageOS", "admin")
+	key, err := newTOTPKey("admin")
 	if err != nil {
 		t.Fatal(err)
 	}

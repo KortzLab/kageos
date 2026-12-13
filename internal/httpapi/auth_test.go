@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -143,8 +145,14 @@ func TestSetupAndSignIn(t *testing.T) {
 		Username: "admin", LinuxUser: "alice", Role: "admin",
 		SessionTimeout: 30, SessionExpiresAt: c.now().Add(24 * time.Hour),
 	}
-	if got := decode[accountResponse](t, rec); got != want {
+	got := decode[accountResponse](t, rec)
+	perms := got.Permissions
+	got.Permissions = nil
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("session = %+v, want %+v", got, want)
+	}
+	if perms["accounts"] != "write" || perms["terminal"] != "write" {
+		t.Errorf("admin permissions = %v", perms)
 	}
 	rec = browser.send(http.MethodGet, "/api/setup", nil)
 	if got := decode[map[string]bool](t, rec); !got["complete"] {
@@ -465,5 +473,113 @@ func TestDestructiveActionsNeedConfirmation(t *testing.T) {
 		if !slices.Contains(actions, want) {
 			t.Errorf("audit has %q, want %q among them", actions, want)
 		}
+	}
+}
+
+// enrol invites someone through the API and completes their enrolment in a
+// new browser, returning that browser.
+func enrol(t *testing.T, srv testServer, admin *session, username, role string, permissions map[string]string) *session {
+	t.Helper()
+	rec := admin.send(http.MethodPost, "/api/accounts/invitations", map[string]any{
+		"username": username, "linux_user": "alice", "role": role, "permissions": permissions,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("invite status = %d %s", rec.Code, rec.Body)
+	}
+	token := decode[map[string]string](t, rec)["token"]
+	browser := &session{t: t, h: srv.h, ip: "203.0.113.5"}
+	rec = browser.send(http.MethodPost, "/api/enrol/start", map[string]string{"token": token})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("enrol/start status = %d %s", rec.Code, rec.Body)
+	}
+	start := decode[map[string]any](t, rec)
+	if start["username"] != username || start["role"] != role {
+		t.Errorf("enrolment = %v", start)
+	}
+	rec = browser.send(http.MethodPost, "/api/enrol/complete", map[string]any{
+		"token": token, "password": "another long password",
+		"code": totpCode(t, start["totp_secret"].(string), srv.clock.now()), "session_timeout_minutes": 15,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("enrol/complete status = %d %s", rec.Code, rec.Body)
+	}
+	return browser
+}
+
+func TestRolesAreEnforced(t *testing.T) {
+	srv := newTestServer(t).with(func(o *Options) { o.Packages = &fakePackages{} })
+	token, err := srv.auth.PrepareSetup(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := &session{t: t, h: srv.h, ip: "192.0.2.10"}
+	result := runSetup(t, admin, token, srv.clock.now())
+
+	viewer := enrol(t, srv, admin, "vic", "viewer", nil)
+	operator := enrol(t, srv, admin, "olga", "operator", map[string]string{"packages": "read"})
+
+	cases := []struct {
+		who    *session
+		name   string
+		method string
+		path   string
+		body   any
+		want   int
+	}{
+		{viewer, "viewer reads files", http.MethodGet, "/api/files/list?path=/tmp", nil, 0},
+		{viewer, "viewer writes files", http.MethodPost, "/api/files/mkdir", map[string]string{"path": "/tmp/x"}, http.StatusForbidden},
+		{viewer, "viewer opens a terminal", http.MethodPost, "/api/terminal/sessions", map[string]int{"cols": 80, "rows": 24}, http.StatusForbidden},
+		{viewer, "viewer signals a process", http.MethodPost, "/api/processes/1/signal", map[string]string{"signal": "TERM"}, http.StatusForbidden},
+		{viewer, "viewer reads the audit log", http.MethodGet, "/api/audit", nil, http.StatusForbidden},
+		{viewer, "viewer lists accounts", http.MethodGet, "/api/accounts", nil, http.StatusForbidden},
+		{viewer, "viewer reads a package", http.MethodGet, "/api/packages/nginx", nil, http.StatusOK},
+		{operator, "operator lists accounts", http.MethodGet, "/api/accounts", nil, http.StatusForbidden},
+		{operator, "operator invites", http.MethodPost, "/api/accounts/invitations", map[string]string{"username": "eve", "linux_user": "alice", "role": "admin"}, http.StatusForbidden},
+		{operator, "operator reads the audit log", http.MethodGet, "/api/audit", nil, http.StatusOK},
+		{operator, "operator with packages read-only installs", http.MethodPost, "/api/packages/install", map[string]any{"names": []string{"tree"}}, http.StatusForbidden},
+		{operator, "operator reads a package", http.MethodGet, "/api/packages/tree", nil, http.StatusOK},
+	}
+	for _, c := range cases {
+		rec := c.who.send(c.method, c.path, c.body)
+		if c.want == 0 {
+			if rec.Code == http.StatusForbidden && strings.Contains(rec.Body.String(), `"forbidden"`) {
+				t.Errorf("%s: forbidden", c.name)
+			}
+		} else if rec.Code != c.want {
+			t.Errorf("%s: status %d, want %d (%s)", c.name, rec.Code, c.want, rec.Body)
+		}
+	}
+
+	// The admin sees everyone; changing an account needs a confirmation,
+	// and the last admin cannot be demoted.
+	list := decode[map[string]any](t, admin.send(http.MethodGet, "/api/accounts", nil))
+	accounts := list["accounts"].([]any)
+	if len(accounts) != 3 {
+		t.Fatalf("accounts = %v", accounts)
+	}
+	var adminID, vicID float64
+	for _, a := range accounts {
+		m := a.(map[string]any)
+		switch m["username"] {
+		case "admin":
+			adminID = m["id"].(float64)
+		case "vic":
+			vicID = m["id"].(float64)
+		}
+	}
+	path := func(id float64) string { return "/api/accounts/" + strconv.Itoa(int(id)) }
+	if rec := admin.send(http.MethodPatch, path(vicID), map[string]any{"disabled": true}); rec.Code != http.StatusForbidden {
+		t.Errorf("unconfirmed change status = %d", rec.Code)
+	}
+	srv.clock.t = srv.clock.t.Add(30 * time.Second)
+	admin.send(http.MethodPost, "/api/auth/confirm", map[string]string{"password": "correct horse battery", "code": totpCode(t, result.secret, srv.clock.now())})
+	if rec := admin.send(http.MethodPatch, path(adminID), map[string]any{"role": "viewer"}); rec.Code != http.StatusConflict {
+		t.Errorf("demoting the last admin status = %d %s", rec.Code, rec.Body)
+	}
+	if rec := admin.send(http.MethodPatch, path(vicID), map[string]any{"disabled": true}); rec.Code != http.StatusNoContent {
+		t.Fatalf("disable status = %d %s", rec.Code, rec.Body)
+	}
+	if rec := viewer.send(http.MethodGet, "/api/auth/session", nil); rec.Code != http.StatusUnauthorized {
+		t.Errorf("a disabled account is still signed in: %d", rec.Code)
 	}
 }

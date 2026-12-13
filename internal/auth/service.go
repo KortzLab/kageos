@@ -150,7 +150,7 @@ func (s *Service) StartSetup(ctx context.Context, token string) (Enrolment, erro
 	if err != nil {
 		return Enrolment{}, err
 	}
-	key, err := newTOTPKey("KageOS", s.Hostname)
+	key, err := newTOTPKey(s.Hostname)
 	if err != nil {
 		return Enrolment{}, err
 	}
@@ -291,9 +291,10 @@ func (s *Service) Login(ctx context.Context, cr Credentials, c Client) (string, 
 		lastStep     int64
 		lockedUntil  int64
 	)
+	var disabled bool
 	err := s.DB.QueryRowContext(ctx,
-		"SELECT id, password_hash, totp_secret, totp_last_step, locked_until FROM accounts WHERE username = ?",
-		cr.Username).Scan(&accountID, &passwordHash, &sealedSecret, &lastStep, &lockedUntil)
+		"SELECT id, password_hash, totp_secret, totp_last_step, locked_until, disabled FROM accounts WHERE username = ?",
+		cr.Username).Scan(&accountID, &passwordHash, &sealedSecret, &lastStep, &lockedUntil, &disabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		_, _ = verifyPassword(dummyHash(), cr.Password)
 		s.Log.Warn("sign-in failed: unknown username", "ip", c.IP)
@@ -304,9 +305,9 @@ func (s *Service) Login(ctx context.Context, cr Credentials, c Client) (string, 
 	}
 
 	now := s.Now()
-	if now.Unix() < lockedUntil {
+	if now.Unix() < lockedUntil || disabled {
 		_, _ = verifyPassword(dummyHash(), cr.Password)
-		s.Log.Warn("sign-in refused: account locked", "account_id", accountID, "ip", c.IP)
+		s.Log.Warn("sign-in refused: account locked or disabled", "account_id", accountID, "ip", c.IP)
 		return "", ErrInvalidCredentials
 	}
 
@@ -414,6 +415,8 @@ type Session struct {
 	// ConfirmedAt is when the password and code were last confirmed in this
 	// session; zero if never.
 	ConfirmedAt time.Time
+	// Permissions are the account's levels in every module.
+	Permissions Permissions
 }
 
 // ConfirmFor is how long a confirmation allows destructive actions.
@@ -474,12 +477,13 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 	var (
 		sess                                 Session
 		createdAt, lastSeen, idle, confirmed int64
+		disabled                             bool
 	)
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT s.id, s.account_id, a.username, a.linux_user, a.role, s.created_at, s.last_seen_at, a.session_idle_seconds, s.confirmed_at
+		SELECT s.id, s.account_id, a.username, a.linux_user, a.role, s.created_at, s.last_seen_at, a.session_idle_seconds, s.confirmed_at, a.disabled
 		FROM sessions s JOIN accounts a ON a.id = s.account_id
 		WHERE s.token_hash = ?`, hash[:]).
-		Scan(&sess.ID, &sess.AccountID, &sess.Username, &sess.LinuxUser, &sess.Role, &createdAt, &lastSeen, &idle, &confirmed)
+		Scan(&sess.ID, &sess.AccountID, &sess.Username, &sess.LinuxUser, &sess.Role, &createdAt, &lastSeen, &idle, &confirmed, &disabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrNoSession
 	}
@@ -493,12 +497,17 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 	if confirmed != 0 {
 		sess.ConfirmedAt = time.Unix(confirmed, 0)
 	}
-	if now.Sub(time.Unix(lastSeen, 0)) > sess.IdleTimeout || now.After(sess.ExpiresAt) {
+	if disabled || now.Sub(time.Unix(lastSeen, 0)) > sess.IdleTimeout || now.After(sess.ExpiresAt) {
 		if _, err := s.DB.ExecContext(ctx, "DELETE FROM sessions WHERE id = ?", sess.ID); err != nil {
 			return Session{}, err
 		}
 		return Session{}, ErrNoSession
 	}
+	changes, err := s.permissionChanges(ctx, sess.AccountID)
+	if err != nil {
+		return Session{}, err
+	}
+	sess.Permissions = Effective(sess.Role, changes)
 	return sess, nil
 }
 
@@ -669,7 +678,7 @@ type Reenrolment struct {
 // ResetSecondFactor replaces an account's TOTP secret and recovery codes,
 // for when the authenticator is lost, and ends every session.
 func (s *Service) ResetSecondFactor(ctx context.Context, username string) (Reenrolment, error) {
-	key, err := newTOTPKey("KageOS", s.Hostname)
+	key, err := newTOTPKey(s.Hostname)
 	if err != nil {
 		return Reenrolment{}, err
 	}

@@ -26,7 +26,7 @@ type streamControl struct {
 // data. The browser sends {"type":"subscribe","topic":...} and
 // {"type":"unsubscribe","topic":...}; the server sends
 // {"topic":...,"data":...} for each update.
-func (a *api) streamUpdates(w http.ResponseWriter, r *http.Request, _ auth.Session) {
+func (a *api) streamUpdates(w http.ResponseWriter, r *http.Request, sess auth.Session) {
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil {
 		a.writeServiceError(w, r, auth.ErrNoSession)
@@ -43,7 +43,7 @@ func (a *api) streamUpdates(w http.ResponseWriter, r *http.Request, _ auth.Sessi
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	out := make(chan []byte, streamQueue)
-	go a.readSubscriptions(ctx, cancel, conn, out)
+	go a.readSubscriptions(ctx, cancel, conn, out, sess)
 	go a.watchSession(ctx, cancel, conn, cookie.Value)
 
 	for {
@@ -63,7 +63,7 @@ func (a *api) streamUpdates(w http.ResponseWriter, r *http.Request, _ auth.Sessi
 
 // readSubscriptions applies the browser's subscribe and unsubscribe
 // messages, and drops every subscription when the connection ends.
-func (a *api) readSubscriptions(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, out chan []byte) {
+func (a *api) readSubscriptions(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, out chan []byte, sess auth.Session) {
 	topics := map[string]bool{}
 	defer func() {
 		for topic := range topics {
@@ -83,7 +83,8 @@ func (a *api) readSubscriptions(ctx context.Context, cancel context.CancelFunc, 
 		}
 		switch msg.Type {
 		case "subscribe":
-			if topics[msg.Topic] {
+			// A topic the account may not see is not delivered.
+			if topics[msg.Topic] || !topicAllowed(sess, msg.Topic) {
 				continue
 			}
 			if err := a.Stream.Subscribe(msg.Topic, out); err != nil {
@@ -101,4 +102,16 @@ func (a *api) readSubscriptions(ctx context.Context, cancel context.CancelFunc, 
 			return
 		}
 	}
+}
+
+// topicAllowed reports whether an account may see a stream topic. The
+// metrics are for everyone signed in.
+func topicAllowed(sess auth.Session, topic string) bool {
+	switch topic {
+	case "processes":
+		return sess.Permissions.Can(auth.ModProcesses, auth.Read)
+	case "jobs":
+		return canSeeJobs(sess)
+	}
+	return true
 }

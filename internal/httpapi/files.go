@@ -48,6 +48,14 @@ func (a *api) fileUser(sess auth.Session) (sysusers.User, error) {
 // withFileUser runs next with the Linux user the account is mapped to.
 func (a *api) withFileUser(next func(http.ResponseWriter, *http.Request, auth.Session, sysusers.User)) http.HandlerFunc {
 	return a.requireSession(func(w http.ResponseWriter, r *http.Request, sess auth.Session) {
+		level := auth.Write
+		if r.Method == http.MethodGet {
+			level = auth.Read
+		}
+		if !sess.Permissions.Can(auth.ModFiles, level) {
+			writeForbidden(w)
+			return
+		}
 		u, err := a.fileUser(sess)
 		if err != nil {
 			a.writeServiceError(w, r, err)

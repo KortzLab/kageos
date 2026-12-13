@@ -12,10 +12,7 @@ import (
 
 const moduleServices = "services"
 
-func (a *api) listServices(w http.ResponseWriter, r *http.Request, sess auth.Session) {
-	if !requireAdmin(w, sess) {
-		return
-	}
+func (a *api) listServices(w http.ResponseWriter, r *http.Request, _ auth.Session) {
 	list, err := a.Services.List(r.Context())
 	if err != nil {
 		a.writeServiceError(w, r, err)
@@ -24,10 +21,7 @@ func (a *api) listServices(w http.ResponseWriter, r *http.Request, sess auth.Ses
 	writeJSON(w, http.StatusOK, list)
 }
 
-func (a *api) getService(w http.ResponseWriter, r *http.Request, sess auth.Session) {
-	if !requireAdmin(w, sess) {
-		return
-	}
+func (a *api) getService(w http.ResponseWriter, r *http.Request, _ auth.Session) {
 	u, err := a.Services.Get(r.Context(), r.PathValue("name"))
 	if writeUnitError(w, err) {
 		return
@@ -38,9 +32,6 @@ func (a *api) getService(w http.ResponseWriter, r *http.Request, sess auth.Sessi
 // serviceAction starts a job that starts, stops, restarts, enables or
 // disables a unit. Stopping and disabling need a recent confirmation.
 func (a *api) serviceAction(w http.ResponseWriter, r *http.Request, sess auth.Session) {
-	if !requireAdmin(w, sess) {
-		return
-	}
 	name, action := r.PathValue("name"), services.Action(r.PathValue("action"))
 	if writeUnitError(w, services.Check(name, action)) {
 		return
