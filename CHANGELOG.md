@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-13
+
 ### Added
 
 - Audit log: every change made through KageOS is recorded with who, when, from where,
@@ -55,8 +57,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   account's own permissions and asks for approval before restarting services or
   containers, deploying apps or running backups; approved actions are audited.
 - Installing and removing packages with apt, dnf or pacman, and starting, stopping,
-  restarting, enabling and disabling systemd services, through the API. The apps for
-  them follow; Docker, sites and databases will use them.
+  restarting, enabling and disabling systemd services, through the API. The Docker,
+  Sites, Databases and Backups apps use them to install what they need.
+
+### Fixed
+
+- Every desktop icon stays reachable: with many apps, icons wrap into further columns
+  instead of running past the taskbar.
 
 ## [0.1.3] - 2026-12-12
 
@@ -154,7 +161,8 @@ The first release.
 - `kage` command for status, a new setup link, password and two-factor resets, logs,
   updates and uninstalling.
 
-[Unreleased]: https://github.com/KortzLab/kageos/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/KortzLab/kageos/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/KortzLab/kageos/compare/v0.1.3...v1.0.0
 [0.1.3]: https://github.com/KortzLab/kageos/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/KortzLab/kageos/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/KortzLab/kageos/compare/v0.1.0...v0.1.1
