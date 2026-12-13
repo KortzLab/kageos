@@ -9,6 +9,9 @@ kage status                 # is the service running and answering?
 sudo kage setup-link        # a new link to create the first account
 sudo kage reset-password admin
 sudo kage reset-2fa admin
+sudo kage accounts          # list panel accounts
+sudo kage set-linux-user admin root
+sudo kage set-role bob viewer
 kage logs                   # follow the log; extra arguments go to journalctl
 sudo kage update            # install the latest release
 sudo kage uninstall

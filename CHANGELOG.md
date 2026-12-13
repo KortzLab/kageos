@@ -18,6 +18,13 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Jobs: long operations that run as root, such as installing a package or restarting
   a service, run in the background with their output shown live in the Jobs app, and
   can be cancelled.
+- Several panel accounts with roles: admin, operator and viewer, adjustable per module
+  (none, read or change). Admins invite people with a one-time link; the invited person
+  sets their own password and authenticator. The Accounts app changes roles,
+  permissions and Linux users, and disables or deletes accounts. Every request is
+  checked on the server, and the desktop shows only the apps an account can use.
+- `kage accounts`, `kage set-linux-user` and `kage set-role`, for recovery from the
+  server.
 - Installing and removing packages with apt, dnf or pacman, and starting, stopping,
   restarting, enabling and disabling systemd services, through the API. The apps for
   them follow; Docker, sites and databases will use them.
