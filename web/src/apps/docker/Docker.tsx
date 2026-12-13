@@ -29,9 +29,12 @@ import {
   type ContainerAction,
 } from './api';
 import styles from './Docker.module.css';
+import { Apps, Projects } from './Projects';
 
-type Tab = 'containers' | 'images' | 'volumes' | 'networks';
+type Tab = 'apps' | 'projects' | 'containers' | 'images' | 'volumes' | 'networks';
 const tabs: { id: Tab; label: string }[] = [
+  { id: 'apps', label: 'Apps' },
+  { id: 'projects', label: 'Projects' },
   { id: 'containers', label: 'Containers' },
   { id: 'images', label: 'Images' },
   { id: 'volumes', label: 'Volumes' },
@@ -127,6 +130,16 @@ export function Docker({ openWindow }: AppProps) {
       </div>
       <FormError message={error} />
       <div className={styles.body}>
+        {tab === 'apps' && <Apps canChange={canChange} runJob={runJob} />}
+        {tab === 'projects' && (
+          <Projects
+            canChange={canChange}
+            runJob={runJob}
+            confirm={(title, body, run) => {
+              setPending({ title, body, run });
+            }}
+          />
+        )}
         {tab === 'containers' && (
           <Containers
             canChange={canChange}

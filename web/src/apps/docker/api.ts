@@ -182,3 +182,121 @@ export async function pruneImages(): Promise<number> {
 export async function removeObject(kind: 'images' | 'volumes' | 'networks', id: string): Promise<void> {
   await request('DELETE', `/api/docker/${kind}/${encodeURIComponent(id)}`);
 }
+
+export interface ProjectItem {
+  name: string;
+  managed: boolean;
+  containers: Container[];
+}
+
+function container(c: Record<string, unknown>): Container {
+  return {
+    id: str(c.id),
+    name: str(c.name),
+    image: str(c.image),
+    state: str(c.state),
+    status: str(c.status),
+    created: new Date(str(c.created)),
+    ports: records(c.ports).map((p) => ({ ip: str(p.ip), private: num(p.private), public: num(p.public), type: str(p.type) })),
+    project: str(c.project),
+  };
+}
+
+export async function fetchProjects(): Promise<ProjectItem[]> {
+  return records(await request('GET', '/api/compose/projects')).map((p) => ({
+    name: str(p.name),
+    managed: p.managed === true,
+    containers: records(p.containers).map(container),
+  }));
+}
+
+export interface ProjectFiles {
+  name: string;
+  yaml: string;
+  env: string;
+  warnings: string[];
+}
+
+export async function fetchProject(name: string): Promise<ProjectFiles> {
+  const body = await request('GET', `/api/compose/projects/${encodeURIComponent(name)}`);
+  if (!isRecord(body) || !Array.isArray(body.warnings)) {
+    throw malformed();
+  }
+  return { name: str(body.name), yaml: str(body.yaml), env: str(body.env), warnings: body.warnings.map(str) };
+}
+
+/** Saves a project; returns the warnings about its settings. */
+export async function saveProject(p: { name: string; yaml: string; env: string }, create: boolean): Promise<string[]> {
+  const body = create
+    ? await request('POST', '/api/compose/projects', p)
+    : await request('PUT', `/api/compose/projects/${encodeURIComponent(p.name)}`, { yaml: p.yaml, env: p.env });
+  if (!isRecord(body) || !Array.isArray(body.warnings)) {
+    throw malformed();
+  }
+  return body.warnings.map(str);
+}
+
+export type ProjectCommand = 'up' | 'down' | 'pull' | 'restart';
+
+export async function runProject(name: string, command: ProjectCommand): Promise<string> {
+  return jobOf(await request('POST', `/api/compose/projects/${encodeURIComponent(name)}/${command}`));
+}
+
+export async function deleteProject(name: string): Promise<string> {
+  return jobOf(await request('DELETE', `/api/compose/projects/${encodeURIComponent(name)}`));
+}
+
+export interface CatalogueVariable {
+  name: string;
+  label: string;
+  default: string;
+  generate: string;
+}
+
+export interface CatalogueApp {
+  id: string;
+  name: string;
+  description: string;
+  website: string;
+  category: string;
+  port: { variable: string; default: number; label: string; local: boolean };
+  variables: CatalogueVariable[];
+  notes: string;
+}
+
+function catalogueApp(a: Record<string, unknown>): CatalogueApp {
+  if (!isRecord(a.port)) {
+    throw malformed();
+  }
+  return {
+    id: str(a.id),
+    name: str(a.name),
+    description: str(a.description),
+    website: str(a.website),
+    category: str(a.category),
+    port: { variable: str(a.port.variable), default: num(a.port.default), label: str(a.port.label), local: a.port.local === true },
+    variables: records(a.variables).map((v) => ({
+      name: str(v.name),
+      label: str(v.label),
+      default: typeof v.default === 'string' ? v.default : '',
+      generate: typeof v.generate === 'string' ? v.generate : '',
+    })),
+    notes: str(a.notes),
+  };
+}
+
+export async function fetchCatalogue(): Promise<CatalogueApp[]> {
+  return records(await request('GET', '/api/catalogue')).map(catalogueApp);
+}
+
+export async function fetchCatalogueApp(id: string): Promise<{ app: CatalogueApp; yaml: string }> {
+  const body = await request('GET', `/api/catalogue/${encodeURIComponent(id)}`);
+  if (!isRecord(body) || !isRecord(body.app)) {
+    throw malformed();
+  }
+  return { app: catalogueApp(body.app), yaml: str(body.yaml) };
+}
+
+export async function installApp(id: string, input: { name: string; port: number; values: Record<string, string> }): Promise<string> {
+  return jobOf(await request('POST', `/api/catalogue/${encodeURIComponent(id)}/install`, input));
+}
