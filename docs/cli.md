@@ -62,5 +62,6 @@ keeps the configuration and data, and restarts the service.
 - the ufw or firewalld rule for the port, if the installer added it; a
   rule that was there before stays
 
-Everything set up through KageOS stays: websites, certificates, containers,
+Everything set up through KageOS stays: websites and their nginx files,
+certificates (which stop renewing), containers,
 installed packages, Linux users and their files.

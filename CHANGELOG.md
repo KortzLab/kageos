@@ -35,6 +35,9 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   passwords, and edits, starts, stops, updates and deletes Compose projects. Files are
   checked with the Compose parser, and settings that give a container the server are
   pointed out.
+- Sites: the Sites app serves reverse proxies, static folders and PHP sites through
+  nginx, installing nginx if needed, and gets certificates from Let's Encrypt that renew
+  automatically. Every change is checked with `nginx -t` and undone if nginx refuses it.
 - Installing and removing packages with apt, dnf or pacman, and starting, stopping,
   restarting, enabling and disabling systemd services, through the API. The apps for
   them follow; Docker, sites and databases will use them.
