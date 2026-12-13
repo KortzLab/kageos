@@ -50,6 +50,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   S3-compatible storage or an SFTP server, hourly, daily, weekly or by hand, keeping
   daily, weekly and monthly snapshots; restores into a new folder, never over live
   files.
+- Assistant: ask a language model from Anthropic, Google Gemini, any OpenAI-compatible
+  API or a model on the server itself about the server. It uses read tools with the
+  account's own permissions and asks for approval before restarting services or
+  containers, deploying apps or running backups; approved actions are audited.
 - Installing and removing packages with apt, dnf or pacman, and starting, stopping,
   restarting, enabling and disabling systemd services, through the API. The apps for
   them follow; Docker, sites and databases will use them.
