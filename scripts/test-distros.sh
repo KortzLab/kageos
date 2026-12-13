@@ -16,7 +16,8 @@ docker compose -f compose.dev.yaml run --rm check sh -c \
 	 CGO_ENABLED=0 go test -c -o /src/$dir/docker.test ./internal/docker &&
 	 CGO_ENABLED=0 go test -c -o /src/$dir/compose.test ./internal/compose &&
 	 CGO_ENABLED=0 go test -c -o /src/$dir/sites.test ./internal/sites &&
-	 CGO_ENABLED=0 go test -c -o /src/$dir/deploys.test ./internal/deploys" >/dev/null
+	 CGO_ENABLED=0 go test -c -o /src/$dir/deploys.test ./internal/deploys &&
+	 CGO_ENABLED=0 go test -c -o /src/$dir/databases.test ./internal/databases" >/dev/null
 
 failed=0
 run() {
@@ -163,4 +164,26 @@ install_docker() {
 }
 install_docker debian:12 'apt-get update -qq && apt-get install -qq -y --no-install-recommends systemd systemd-sysv dbus ca-certificates >/dev/null'
 install_docker fedora:latest 'dnf install -q -y systemd dbus-broker >/dev/null && dnf clean all >/dev/null'
+
+# Installing MariaDB and PostgreSQL and managing them, in the images the
+# Docker install built.
+install_databases() {
+	base=$1
+	printf 'databases on %s: ' "$base"
+	image="kageos-systemd-$(echo "$base" | tr ':/' '--')"
+	name="$image-databases-$$"
+	docker run -d --name "$name" --privileged --cgroupns=host -v "$out:/t:ro" "$image" >/dev/null
+	sleep 5
+	if result=$(docker exec -e KAGEOS_DATABASES_TEST=1 "$name" /t/databases.test -test.run TestServers -test.v 2>&1); then
+		printf '%s\n' "$result" | grep -E ': (mariadb|postgresql): ' | sed 's/^ *[a-z_]*\.go:[0-9]*: [a-z]*: //; s/ for .*//; s/ (\([A-Za-z]*\).*/ \1/' | tr '\n' ' '
+		echo ok
+	else
+		echo FAILED
+		printf '%s\n' "$result" | tail -25
+		failed=1
+	fi
+	docker rm -f "$name" >/dev/null
+}
+install_databases debian:12
+install_databases fedora:latest
 exit "$failed"

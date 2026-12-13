@@ -57,6 +57,8 @@ type Options struct {
 	// Sites keeps the websites nginx serves; ACME says where certificates
 	// come from.
 	Sites *sites.Manager
+	// Databases manages the database servers; nil where unsupported.
+	Databases DatabaseServers
 	// Deploys keeps apps deployed from Git.
 	Deploys *deploys.Manager
 	ACME    sites.ACME
@@ -138,6 +140,7 @@ func New(o Options) http.Handler {
 	a.registerComposeRoutes(mux)
 	a.registerSiteRoutes(mux)
 	a.registerDeployRoutes(mux)
+	a.registerDatabaseRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such endpoint.")
