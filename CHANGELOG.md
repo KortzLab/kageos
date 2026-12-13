@@ -42,6 +42,10 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Linux user, with encrypted environment variables and access tokens. A signed webhook
   from GitHub, GitLab or anything else deploys on push, and a deploy only succeeds if
   the app stays up.
+- Databases: install MariaDB, PostgreSQL, Redis and MongoDB (from MongoDB's official
+  repository); create databases and users with generated passwords; run read-only
+  queries as an account that can only read, or statements that change data after a
+  confirmation; dump, download and restore databases.
 - Installing and removing packages with apt, dnf or pacman, and starting, stopping,
   restarting, enabling and disabling systemd services, through the API. The apps for
   them follow; Docker, sites and databases will use them.
