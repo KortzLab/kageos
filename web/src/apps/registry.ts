@@ -1,9 +1,10 @@
-import { ChartLineIcon, ClipboardTextIcon, CubeIcon, DatabaseIcon, EyeIcon, FileTextIcon, FolderIcon, GearIcon, GitBranchIcon, GlobeIcon, HourglassMediumIcon, ListBulletsIcon, TerminalWindowIcon, UsersIcon, type Icon } from '@phosphor-icons/react';
+import { ArchiveIcon, ChartLineIcon, ClipboardTextIcon, CubeIcon, DatabaseIcon, EyeIcon, FileTextIcon, FolderIcon, GearIcon, GitBranchIcon, GlobeIcon, HourglassMediumIcon, ListBulletsIcon, TerminalWindowIcon, UsersIcon, type Icon } from '@phosphor-icons/react';
 import type { ComponentType } from 'react';
 
 import { can, jobModules, type Permissions } from '../auth/permissions';
 import { Accounts } from './accounts/Accounts';
 import { AuditLog } from './audit/AuditLog';
+import { Backups } from './backups/Backups';
 import { Databases } from './databases/Databases';
 import { Deploys } from './deploys/Deploys';
 import { Docker } from './docker/Docker';
@@ -121,6 +122,14 @@ export const apps: readonly AppDefinition[] = [
     size: { width: 960, height: 560 },
     Component: Sites,
     allowed: (p) => can(p, 'sites', 'read'),
+  },
+  {
+    id: 'backups',
+    title: 'Backups',
+    icon: ArchiveIcon,
+    size: { width: 1000, height: 640 },
+    Component: Backups,
+    allowed: (p) => can(p, 'backups', 'read'),
   },
   {
     id: 'databases',
