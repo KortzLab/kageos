@@ -17,7 +17,8 @@ docker compose -f compose.dev.yaml run --rm check sh -c \
 	 CGO_ENABLED=0 go test -c -o /src/$dir/compose.test ./internal/compose &&
 	 CGO_ENABLED=0 go test -c -o /src/$dir/sites.test ./internal/sites &&
 	 CGO_ENABLED=0 go test -c -o /src/$dir/deploys.test ./internal/deploys &&
-	 CGO_ENABLED=0 go test -c -o /src/$dir/databases.test ./internal/databases" >/dev/null
+	 CGO_ENABLED=0 go test -c -o /src/$dir/databases.test ./internal/databases &&
+	 CGO_ENABLED=0 go test -c -o /src/$dir/backups.test ./internal/backups" >/dev/null
 
 failed=0
 run() {
@@ -186,4 +187,21 @@ install_databases() {
 }
 install_databases debian:12
 install_databases fedora:latest
+
+# Backing up with restic to a folder and over SFTP to this machine, and
+# restoring. Debian 12 has the oldest restic of the supported systems.
+printf 'backups with restic: '
+printf 'FROM debian:12\nRUN apt-get update -qq && apt-get install -qq -y --no-install-recommends systemd systemd-sysv dbus restic openssh-server openssh-client ca-certificates >/dev/null && useradd --create-home --shell /bin/sh backupuser\nSTOPSIGNAL SIGRTMIN+3\nCMD ["/sbin/init"]\n' |
+	docker build -q -t kageos-systemd-debian-12-backup - >/dev/null
+docker run -d --name "backup-$$" --privileged --cgroupns=host -v "$out:/t:ro" kageos-systemd-debian-12-backup >/dev/null
+sleep 6
+if result=$(docker exec -e KAGEOS_BACKUP_TEST=1 -e KAGEOS_BACKUP_SFTP_USER=backupuser "backup-$$" /t/backups.test -test.run TestRestic -test.v 2>&1); then
+	printf '%s\n' "$result" | grep -E 'restic [0-9]' | sed 's/^ *[a-z_]*\.go:[0-9]*: //; s/ compiled.*//' | tr '\n' ' '
+	echo ok
+else
+	echo FAILED
+	printf '%s\n' "$result" | tail -25
+	failed=1
+fi
+docker rm -f "backup-$$" >/dev/null
 exit "$failed"

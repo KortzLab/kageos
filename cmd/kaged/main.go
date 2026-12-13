@@ -20,6 +20,7 @@ import (
 
 	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/backups"
 	"github.com/KortzLab/kageos/internal/catalogue"
 	"github.com/KortzLab/kageos/internal/certs"
 	"github.com/KortzLab/kageos/internal/compose"
@@ -128,6 +129,13 @@ func run(configPath string) error {
 		log.Warn("installing software is unavailable", "err", err)
 		packageManager = nil
 	}
+	databaseManager := &databases.Manager{Packages: packageManager, DumpDir: databases.DefaultDumpDir}
+	backupManager := &backups.Manager{
+		Store:    &backups.Store{DB: db, Box: box, Now: time.Now},
+		Paths:    backups.DefaultPaths,
+		Packages: packageManager,
+		Dump:     databaseManager.DumpAll,
+	}
 
 	siteManager := &sites.Manager{
 		DB: db, Now: time.Now, Nginx: sites.SystemNginx{},
@@ -180,7 +188,8 @@ func run(configPath string) error {
 			Catalogue:     &catalogue.Catalogue{URL: cfg.Catalogue.URL},
 			Sites:         siteManager,
 			ACME:          acmeConfig,
-			Databases:     &databases.Manager{Packages: packageManager, DumpDir: databases.DefaultDumpDir},
+			Databases:     databaseManager,
+			Backups:       backupManager,
 			Deploys:       &deploys.Manager{DB: db, Box: box, Paths: deploys.DefaultPaths, Now: time.Now, LinuxUsers: sysusers.Mappable, Systemctl: deploys.SystemSystemctl},
 			Terminal:      terminals,
 			Snippets:      &terminal.Snippets{DB: db, Now: time.Now},
@@ -212,6 +221,7 @@ func run(configPath string) error {
 	}
 	go every(ctx, time.Hour, func() { pruneSessions(ctx, authSvc, log) })
 	go every(ctx, 12*time.Hour, func() { renewCertificates(ctx, siteManager, acmeConfig, auditLog, log) })
+	go every(ctx, time.Minute, func() { runDueBackups(ctx, jobManager, backupManager, log) })
 
 	select {
 	case err := <-serveErr:
@@ -309,6 +319,23 @@ func loadCertificate(cfg config.Config) (tls.Certificate, error) {
 		return cert, nil
 	}
 	return certs.SelfSigned(filepath.Join(cfg.DataDir, "tls"), time.Now())
+}
+
+// runDueBackups starts the backup plans whose time has come, marking each
+// as started first so it is not started again while it runs.
+func runDueBackups(ctx context.Context, jobManager *jobs.Manager, m *backups.Manager, log *slog.Logger) {
+	due, err := m.Store.Due(ctx)
+	if err != nil {
+		log.Warn("checking backup schedules failed", "err", err)
+		return
+	}
+	for _, name := range due {
+		if err := m.Store.Claim(ctx, name); err != nil {
+			log.Warn("starting a backup failed", "plan", name, "err", err)
+			continue
+		}
+		httpapi.StartBackup(jobManager, m, name, jobs.Spec{Actor: "schedule"})
+	}
 }
 
 // renewCertificates renews site certificates that expire within a month,

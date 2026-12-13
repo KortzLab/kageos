@@ -684,22 +684,47 @@ func (m *Manager) Dump(ctx context.Context, kind, database string, out io.Writer
 		return "", err
 	}
 	stamp := time.Now().UTC().Format("20060102-150405")
+	path := filepath.Join(m.DumpDir, fmt.Sprintf("%s-%s-%s.sql.gz", kind, database, stamp))
+	return path, dumpTo(ctx, kind, database, path, out)
+}
+
+// DumpAll dumps every database of the MariaDB and PostgreSQL servers that
+// run into dir, as <kind>-<database>.sql.gz, for backups.
+func (m *Manager) DumpAll(ctx context.Context, dir string, out io.Writer) error {
+	for _, kind := range []string{MariaDB, PostgreSQL} {
+		if !m.Status(ctx, kind).Running {
+			continue
+		}
+		dbs, err := m.Databases(ctx, kind)
+		if err != nil {
+			return err
+		}
+		for _, db := range dbs {
+			if err := dumpTo(ctx, kind, db.Name, filepath.Join(dir, kind+"-"+db.Name+".sql.gz"), out); err != nil {
+				return fmt.Errorf("dumping %s: %w", db.Name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// dumpTo writes a compressed dump of a database to a new file at path.
+func dumpTo(ctx context.Context, kind, database, path string, out io.Writer) error {
 	var cmd *exec.Cmd
-	var path string
 	switch kind {
 	case MariaDB:
-		path = filepath.Join(m.DumpDir, fmt.Sprintf("mariadb-%s-%s.sql.gz", database, stamp))
 		cmd = exec.CommandContext(ctx, "mariadb-dump", "--protocol=socket", "--single-transaction", "--routines", "--triggers", "--databases", database) //nolint:gosec // validated name
 	case PostgreSQL:
-		path = filepath.Join(m.DumpDir, fmt.Sprintf("postgresql-%s-%s.sql.gz", database, stamp))
 		cmd = exec.CommandContext(ctx, "pg_dump", "--clean", "--if-exists", "--create", "--dbname="+database) //nolint:gosec // validated name
 		if err := asPostgres(cmd); err != nil {
-			return "", err
+			return err
 		}
+	default:
+		return ErrUnsupported
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // a path KageOS names
 	if err != nil {
-		return "", err
+		return err
 	}
 	zw := gzip.NewWriter(f)
 	cmd.Stdout = zw
@@ -710,13 +735,16 @@ func (m *Manager) Dump(ctx context.Context, kind, database string, out io.Writer
 	if err := errors.Join(runErr, zw.Close(), f.Close()); err != nil {
 		_ = os.Remove(path)
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return "", errors.New(msg)
+			return errors.New(msg)
 		}
-		return "", err
+		return err
 	}
-	info, _ := os.Stat(path)
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
 	say(out, fmt.Sprintf("Done: %d bytes", info.Size()))
-	return path, nil
+	return nil
 }
 
 // Dumps lists the dumps in DumpDir, newest first.

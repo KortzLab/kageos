@@ -17,6 +17,7 @@ import (
 
 	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/backups"
 	"github.com/KortzLab/kageos/internal/deploys"
 	"github.com/KortzLab/kageos/internal/files"
 	"github.com/KortzLab/kageos/internal/jobs"
@@ -116,8 +117,9 @@ func newTestServer(t *testing.T) testServer {
 	jobManager := jobs.NewManager(nil)
 	opts := Options{
 		DB: db, Auth: svc, Static: static, Log: log,
-		Audit: audit.New(db, log, c.now),
-		Jobs:  jobManager,
+		Audit:   audit.New(db, log, c.now),
+		Jobs:    jobManager,
+		Backups: &backups.Manager{Store: &backups.Store{DB: db, Box: box, Now: c.now}, Restic: "/nonexistent/restic"},
 		Deploys: &deploys.Manager{
 			DB: db, Box: box, Paths: deploys.Paths{Source: filepath.Join(dir, "apps"), Config: filepath.Join(dir, "apps-config"), Units: filepath.Join(dir, "units")},
 			Now: c.now, LinuxUsers: svc.LinuxUsers,

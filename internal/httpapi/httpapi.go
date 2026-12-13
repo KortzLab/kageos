@@ -19,6 +19,7 @@ import (
 
 	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/backups"
 	"github.com/KortzLab/kageos/internal/catalogue"
 	"github.com/KortzLab/kageos/internal/compose"
 	"github.com/KortzLab/kageos/internal/deploys"
@@ -57,6 +58,8 @@ type Options struct {
 	// Sites keeps the websites nginx serves; ACME says where certificates
 	// come from.
 	Sites *sites.Manager
+	// Backups runs backup plans with restic.
+	Backups *backups.Manager
 	// Databases manages the database servers; nil where unsupported.
 	Databases DatabaseServers
 	// Deploys keeps apps deployed from Git.
@@ -141,6 +144,7 @@ func New(o Options) http.Handler {
 	a.registerSiteRoutes(mux)
 	a.registerDeployRoutes(mux)
 	a.registerDatabaseRoutes(mux)
+	a.registerBackupRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such endpoint.")
