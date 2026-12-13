@@ -7,6 +7,21 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- Audit log: every change made through KageOS is recorded with who, when, from where,
+  what and the result, including failed sign-ins. The database refuses to change or
+  delete entries. The Audit log app lists them with a module filter.
+- Confirmation before actions that cannot be undone: emptying the trash, removing
+  packages, and stopping or disabling services ask for the password and an
+  authenticator code again, once per 5 minutes.
+- Jobs: long operations that run as root, such as installing a package or restarting
+  a service, run in the background with their output shown live in the Jobs app, and
+  can be cancelled.
+- Installing and removing packages with apt, dnf or pacman, and starting, stopping,
+  restarting, enabling and disabling systemd services, through the API. The apps for
+  them follow; Docker, sites and databases will use them.
+
 ## [0.1.3] - 2026-12-12
 
 ### Added
