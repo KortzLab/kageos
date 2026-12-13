@@ -30,8 +30,8 @@ export type PaneAction =
   | { type: 'focusPane'; paneId: string }
   | { type: 'setSession'; paneId: string; sessionId: string };
 
-export function newLayout(tabId: string, paneId: string): TerminalLayout {
-  return { tabs: [{ id: tabId, root: { kind: 'leaf', id: paneId, sessionId: null }, activePaneId: paneId }], activeTabId: tabId };
+export function newLayout(tabId: string, paneId: string, sessionId: string | null = null): TerminalLayout {
+  return { tabs: [{ id: tabId, root: { kind: 'leaf', id: paneId, sessionId }, activePaneId: paneId }], activeTabId: tabId };
 }
 
 /** Every leaf of a pane tree, left to right. */

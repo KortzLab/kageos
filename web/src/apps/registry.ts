@@ -1,9 +1,10 @@
-import { ChartLineIcon, ClipboardTextIcon, EyeIcon, FileTextIcon, FolderIcon, GearIcon, HourglassMediumIcon, ListBulletsIcon, TerminalWindowIcon, UsersIcon, type Icon } from '@phosphor-icons/react';
+import { ChartLineIcon, ClipboardTextIcon, CubeIcon, EyeIcon, FileTextIcon, FolderIcon, GearIcon, HourglassMediumIcon, ListBulletsIcon, TerminalWindowIcon, UsersIcon, type Icon } from '@phosphor-icons/react';
 import type { ComponentType } from 'react';
 
 import { can, jobModules, type Permissions } from '../auth/permissions';
 import { Accounts } from './accounts/Accounts';
 import { AuditLog } from './audit/AuditLog';
+import { Docker } from './docker/Docker';
 import { Editor } from './editor/Editor';
 import { Jobs } from './jobs/Jobs';
 import { FileManager } from './files/FileManager';
@@ -101,6 +102,14 @@ export const apps: readonly AppDefinition[] = [
     size: { width: 920, height: 600 },
     Component: TaskManager,
     allowed: (p) => can(p, 'processes', 'read'),
+  },
+  {
+    id: 'docker',
+    title: 'Docker',
+    icon: CubeIcon,
+    size: { width: 1000, height: 640 },
+    Component: Docker,
+    allowed: (p) => can(p, 'docker', 'read'),
   },
   {
     id: 'jobs',

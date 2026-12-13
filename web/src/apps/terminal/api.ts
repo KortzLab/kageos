@@ -25,9 +25,12 @@ function list(value: unknown): unknown[] {
   return value;
 }
 
-/** Starts a shell on the server and returns its session ID. */
-export async function createSession(cols: number, rows: number): Promise<string> {
-  return text(record(await request('POST', '/api/terminal/sessions', { cols, rows })).id);
+/**
+ * Starts a shell on the server and returns its session ID. With a
+ * container, the shell runs inside that container.
+ */
+export async function createSession(cols: number, rows: number, container?: string): Promise<string> {
+  return text(record(await request('POST', '/api/terminal/sessions', { cols, rows, container })).id);
 }
 
 export interface SessionSummary {
