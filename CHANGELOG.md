@@ -25,6 +25,11 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   checked on the server, and the desktop shows only the apps an account can use.
 - `kage accounts`, `kage set-linux-user` and `kage set-role`, for recovery from the
   server.
+- Docker: the Docker app lists containers with their state, ports, Compose project,
+  output and resource use; starts, stops, restarts and removes them; opens a shell
+  inside one; pulls and removes images; and removes volumes and networks. Where Docker
+  is missing, it installs Docker Engine with the Compose plugin from Docker's official
+  repository.
 - Installing and removing packages with apt, dnf or pacman, and starting, stopping,
   restarting, enabling and disabling systemd services, through the API. The apps for
   them follow; Docker, sites and databases will use them.
