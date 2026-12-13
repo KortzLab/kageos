@@ -26,12 +26,14 @@ type Config struct {
 	// Listen is the TCP address the HTTPS server binds to.
 	Listen string `toml:"listen"`
 	// DataDir holds the database, the generated certificate and other state.
-	DataDir  string   `toml:"data_dir"`
-	Log      Log      `toml:"log"`
-	TLS      TLS      `toml:"tls"`
-	Session  Session  `toml:"session"`
-	Terminal Terminal `toml:"terminal"`
-	Files    Files    `toml:"files"`
+	DataDir string  `toml:"data_dir"`
+	Log     Log     `toml:"log"`
+	TLS     TLS     `toml:"tls"`
+	Session Session `toml:"session"`
+	// Catalogue is where the app catalogue is read from.
+	Catalogue Catalogue `toml:"catalogue"`
+	Terminal  Terminal  `toml:"terminal"`
+	Files     Files     `toml:"files"`
 }
 
 // Files configures the file manager.
@@ -52,6 +54,12 @@ type Log struct {
 type TLS struct {
 	CertFile string `toml:"cert_file"`
 	KeyFile  string `toml:"key_file"`
+}
+
+// Catalogue configures the app catalogue.
+type Catalogue struct {
+	// URL is the address catalogue.json and the Compose files are read from.
+	URL string `toml:"url"`
 }
 
 // Session sets how long a browser session lasts.
@@ -90,9 +98,10 @@ func (d *Duration) UnmarshalText(text []byte) error {
 // Default returns the configuration used when no file or variable says otherwise.
 func Default() Config {
 	return Config{
-		Listen:  "0.0.0.0:7443",
-		DataDir: "/var/lib/kageos",
-		Log:     Log{Level: slog.LevelInfo, Format: "json"},
+		Listen:    "0.0.0.0:7443",
+		DataDir:   "/var/lib/kageos",
+		Log:       Log{Level: slog.LevelInfo, Format: "json"},
+		Catalogue: Catalogue{URL: "https://raw.githubusercontent.com/KortzLab/kageos-catalogue/main"},
 		Session: Session{
 			IdleTimeout:     Duration{15 * time.Minute},
 			AbsoluteTimeout: Duration{24 * time.Hour},
@@ -151,6 +160,7 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 		{"KAGEOS_LOG_FORMAT", &cfg.Log.Format},
 		{"KAGEOS_TLS_CERT_FILE", &cfg.TLS.CertFile},
 		{"KAGEOS_TLS_KEY_FILE", &cfg.TLS.KeyFile},
+		{"KAGEOS_CATALOGUE_URL", &cfg.Catalogue.URL},
 	}
 	for _, s := range strs {
 		if v := getenv(s.name); v != "" {

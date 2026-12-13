@@ -13,7 +13,8 @@ cd "$root"
 docker compose -f compose.dev.yaml run --rm check sh -c \
 	"CGO_ENABLED=0 go test -c -o /src/$dir/packages.test ./internal/packages &&
 	 CGO_ENABLED=0 go test -c -o /src/$dir/services.test ./internal/services &&
-	 CGO_ENABLED=0 go test -c -o /src/$dir/docker.test ./internal/docker" >/dev/null
+	 CGO_ENABLED=0 go test -c -o /src/$dir/docker.test ./internal/docker &&
+	 CGO_ENABLED=0 go test -c -o /src/$dir/compose.test ./internal/compose" >/dev/null
 
 failed=0
 run() {
@@ -71,6 +72,25 @@ else
 	echo FAILED
 	printf '%s\n' "$result" | tail -20
 	failed=1
+fi
+
+# Every catalogue app validated, and one installed with the real docker
+# compose. The catalogue is the sibling kageos-catalogue checkout, or
+# KAGEOS_CATALOGUE_DIR.
+catalogue=${KAGEOS_CATALOGUE_DIR:-$root/../kageos-catalogue}
+if [ -f "$catalogue/catalogue.json" ]; then
+	printf 'catalogue with docker compose: '
+	if result=$(docker run --rm -e KAGEOS_CATALOGUE_DIR=/catalogue -v /var/run/docker.sock:/var/run/docker.sock \
+		-v "$out:/t:ro" -v "$(cd "$catalogue" && pwd):/catalogue:ro" docker:cli /t/compose.test -test.run TestCatalogueWithDocker -test.v 2>&1); then
+		printf '%s\n' "$result" | grep -E 'installed redis' | sed 's/^ *[a-z_]*\.go:[0-9]*: //' | tr '\n' ' '
+		echo ok
+	else
+		echo FAILED
+		printf '%s\n' "$result" | tail -25
+		failed=1
+	fi
+else
+	echo "catalogue with docker compose: skipped, no catalogue checkout at $catalogue"
 fi
 
 # Installing Docker Engine from Docker's repositories, in a container that

@@ -18,7 +18,9 @@ import (
 
 	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/catalogue"
 	"github.com/KortzLab/kageos/internal/certs"
+	"github.com/KortzLab/kageos/internal/compose"
 	"github.com/KortzLab/kageos/internal/config"
 	"github.com/KortzLab/kageos/internal/docker"
 	"github.com/KortzLab/kageos/internal/files"
@@ -155,6 +157,8 @@ func run(configPath string) error {
 			Services:      services.NewSystemd(),
 			Docker:        docker.New(),
 			InstallDocker: docker.Install,
+			Compose:       &compose.Store{Dir: filepath.Join(cfg.DataDir, "compose")},
+			Catalogue:     &catalogue.Catalogue{URL: cfg.Catalogue.URL},
 			Terminal:      terminals,
 			Snippets:      &terminal.Snippets{DB: db, Now: time.Now},
 			Stream:        newStreamHub(log, jobManager),

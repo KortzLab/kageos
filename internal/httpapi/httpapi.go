@@ -19,6 +19,8 @@ import (
 
 	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/catalogue"
+	"github.com/KortzLab/kageos/internal/compose"
 	"github.com/KortzLab/kageos/internal/files"
 	"github.com/KortzLab/kageos/internal/jobs"
 	"github.com/KortzLab/kageos/internal/packages"
@@ -47,6 +49,9 @@ type Options struct {
 	Packages packages.Manager
 	Services services.Manager
 	Docker   DockerEngine
+	// Compose keeps Compose projects; Catalogue lists ready-made ones.
+	Compose   *compose.Store
+	Catalogue *catalogue.Catalogue
 	// InstallDocker installs Docker Engine, writing progress to out.
 	InstallDocker func(ctx context.Context, out io.Writer) error
 	Terminal      *terminal.Manager
@@ -122,6 +127,7 @@ func New(o Options) http.Handler {
 	a.registerFileRoutes(mux)
 	a.registerAccountRoutes(mux)
 	a.registerDockerRoutes(mux)
+	a.registerComposeRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such endpoint.")
