@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os/exec"
 	"time"
 
 	"github.com/coder/websocket"
 
 	"github.com/KortzLab/kageos/internal/auth"
+	"github.com/KortzLab/kageos/internal/docker"
 	"github.com/KortzLab/kageos/internal/terminal"
 )
 
@@ -45,6 +47,8 @@ func (a *api) startTerminal(w http.ResponseWriter, r *http.Request, sess auth.Se
 	var req struct {
 		Cols int `json:"cols"`
 		Rows int `json:"rows"`
+		// Container, if set, opens a shell inside that container instead.
+		Container string `json:"container"`
 	}
 	if decodeJSON(w, r, &req) != nil {
 		return
@@ -53,10 +57,36 @@ func (a *api) startTerminal(w http.ResponseWriter, r *http.Request, sess auth.Se
 		writeError(w, http.StatusUnprocessableEntity, "invalid_input", "The terminal size is out of range.")
 		return
 	}
-	s, err := a.Terminal.Start(sess.AccountID, sess.LinuxUser, uint16(req.Cols), uint16(req.Rows)) //nolint:gosec // checked by validSize
+	cols, rows := uint16(req.Cols), uint16(req.Rows) //nolint:gosec // checked by validSize
+	var (
+		s   *terminal.Session
+		err error
+	)
 	target := "as " + sess.LinuxUser
+	if req.Container == "" {
+		s, err = a.Terminal.Start(sess.AccountID, sess.LinuxUser, cols, rows)
+	} else {
+		if !sess.Permissions.Can(auth.ModDocker, auth.Write) {
+			writeForbidden(w)
+			return
+		}
+		if !docker.ValidName(req.Container) {
+			writeInvalid(w, "container", "Not a valid container name or ID.")
+			return
+		}
+		cli, lookErr := exec.LookPath("docker")
+		if lookErr != nil {
+			writeError(w, http.StatusServiceUnavailable, "docker_unavailable", "The docker command is not installed on this server.")
+			return
+		}
+		target = "container " + req.Container + " as " + sess.LinuxUser
+		// The command is fixed; only the validated container name varies.
+		s, err = a.Terminal.StartProgram(sess.AccountID, sess.LinuxUser, cli, []string{
+			"exec", "-it", req.Container, "sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi",
+		}, cols, rows)
+	}
 	if s != nil {
-		target = "session " + s.ID + " as " + sess.LinuxUser
+		target = "session " + s.ID + " " + target
 	}
 	a.record(r, sess, moduleTerminal, "open", target, err)
 	if err != nil {

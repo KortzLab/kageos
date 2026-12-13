@@ -64,6 +64,18 @@ func (m *Manager) Start(accountID int64, linuxUser string, cols, rows uint16) (*
 	return m.start(accountID, u, []string{shell, "-" + shell[strings.LastIndexByte(shell, '/')+1:]}, cols, rows)
 }
 
+// StartProgram is Start with a given program in place of the login shell,
+// such as a shell inside a container. program is an absolute path chosen by
+// KageOS, never by the person; args are its arguments.
+func (m *Manager) StartProgram(accountID int64, linuxUser, program string, args []string, cols, rows uint16) (*Session, error) {
+	u, err := sysusers.Lookup(linuxUser)
+	if err != nil {
+		return nil, err
+	}
+	argv := append([]string{program, program[strings.LastIndexByte(program, '/')+1:]}, args...)
+	return m.start(accountID, u, argv, cols, rows)
+}
+
 // start runs argv[0] with argv[1:] as its own argument list, argv[1] being
 // what the program sees as its name.
 func (m *Manager) start(accountID int64, u sysusers.User, argv []string, cols, rows uint16) (*Session, error) {

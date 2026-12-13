@@ -12,7 +12,8 @@ dir=$(basename "$out")
 cd "$root"
 docker compose -f compose.dev.yaml run --rm check sh -c \
 	"CGO_ENABLED=0 go test -c -o /src/$dir/packages.test ./internal/packages &&
-	 CGO_ENABLED=0 go test -c -o /src/$dir/services.test ./internal/services" >/dev/null
+	 CGO_ENABLED=0 go test -c -o /src/$dir/services.test ./internal/services &&
+	 CGO_ENABLED=0 go test -c -o /src/$dir/docker.test ./internal/docker" >/dev/null
 
 failed=0
 run() {
@@ -59,4 +60,41 @@ systemd() {
 }
 systemd debian:12 'apt-get update -qq && apt-get install -qq -y --no-install-recommends systemd systemd-sysv dbus >/dev/null'
 systemd fedora:latest 'dnf install -q -y systemd dbus-broker >/dev/null && dnf clean all >/dev/null'
+
+# The Docker client against this machine's own Docker, through its socket.
+printf 'docker engine: '
+if result=$(docker run --rm -e KAGEOS_DOCKER_TEST=1 -v /var/run/docker.sock:/var/run/docker.sock -v "$out:/t:ro" \
+	alpine:3.21 /t/docker.test -test.run TestEngine -test.v 2>&1); then
+	printf '%s\n' "$result" | grep -E 'docker [0-9]|stats:' | sed 's/^ *[a-z_]*\.go:[0-9]*: //' | tr '\n' ' '
+	echo ok
+else
+	echo FAILED
+	printf '%s\n' "$result" | tail -20
+	failed=1
+fi
+
+# Installing Docker Engine from Docker's repositories, in a container that
+# boots systemd so the service can start.
+install_docker() {
+	base=$1
+	install=$2
+	printf 'docker install on %s: ' "$base"
+	image="kageos-systemd-$(echo "$base" | tr ':/' '--')"
+	printf 'FROM %s\nRUN %s\nSTOPSIGNAL SIGRTMIN+3\nCMD ["/sbin/init"]\n' "$base" "$install" |
+		docker build -q -t "$image" - >/dev/null
+	name="$image-docker-$$"
+	docker run -d --name "$name" --privileged --cgroupns=host -v "$out:/t:ro" "$image" >/dev/null
+	sleep 5
+	if result=$(docker exec -e KAGEOS_DOCKER_INSTALL_TEST=1 "$name" /t/docker.test -test.run TestInstall -test.v 2>&1); then
+		printf '%s\n' "$result" | grep -E 'installed docker' | sed 's/^ *[a-z_]*\.go:[0-9]*: //' | tr '\n' ' '
+		echo ok
+	else
+		echo FAILED
+		printf '%s\n' "$result" | tail -25
+		failed=1
+	fi
+	docker rm -f "$name" >/dev/null
+}
+install_docker debian:12 'apt-get update -qq && apt-get install -qq -y --no-install-recommends systemd systemd-sysv dbus ca-certificates >/dev/null'
+install_docker fedora:latest 'dnf install -q -y systemd dbus-broker >/dev/null && dnf clean all >/dev/null'
 exit "$failed"

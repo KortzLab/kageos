@@ -20,6 +20,7 @@ import (
 	"github.com/KortzLab/kageos/internal/auth"
 	"github.com/KortzLab/kageos/internal/certs"
 	"github.com/KortzLab/kageos/internal/config"
+	"github.com/KortzLab/kageos/internal/docker"
 	"github.com/KortzLab/kageos/internal/files"
 	"github.com/KortzLab/kageos/internal/httpapi"
 	"github.com/KortzLab/kageos/internal/jobs"
@@ -146,20 +147,22 @@ func run(configPath string) error {
 
 	srv := &http.Server{
 		Handler: httpapi.New(httpapi.Options{
-			DB:        db,
-			Auth:      authSvc,
-			Audit:     auditLog,
-			Jobs:      jobManager,
-			Packages:  packageManager,
-			Services:  services.NewSystemd(),
-			Terminal:  terminals,
-			Snippets:  &terminal.Snippets{DB: db, Now: time.Now},
-			Stream:    newStreamHub(log, jobManager),
-			Files:     fileClient,
-			Uploads:   uploads,
-			MaxUpload: cfg.Files.MaxUploadBytes,
-			Static:    static,
-			Log:       log,
+			DB:            db,
+			Auth:          authSvc,
+			Audit:         auditLog,
+			Jobs:          jobManager,
+			Packages:      packageManager,
+			Services:      services.NewSystemd(),
+			Docker:        docker.New(),
+			InstallDocker: docker.Install,
+			Terminal:      terminals,
+			Snippets:      &terminal.Snippets{DB: db, Now: time.Now},
+			Stream:        newStreamHub(log, jobManager),
+			Files:         fileClient,
+			Uploads:       uploads,
+			MaxUpload:     cfg.Files.MaxUploadBytes,
+			Static:        static,
+			Log:           log,
 		}),
 		TLSConfig: &tls.Config{
 			MinVersion:   tls.VersionTLS12,

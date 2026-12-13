@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"mime"
@@ -45,11 +46,14 @@ type Options struct {
 	// Packages is nil where no supported package manager exists.
 	Packages packages.Manager
 	Services services.Manager
-	Terminal *terminal.Manager
-	Snippets *terminal.Snippets
-	Stream   *stream.Hub
-	Files    *files.Client
-	Uploads  *files.Uploads
+	Docker   DockerEngine
+	// InstallDocker installs Docker Engine, writing progress to out.
+	InstallDocker func(ctx context.Context, out io.Writer) error
+	Terminal      *terminal.Manager
+	Snippets      *terminal.Snippets
+	Stream        *stream.Hub
+	Files         *files.Client
+	Uploads       *files.Uploads
 	// MaxUpload is the largest file that may be uploaded, in bytes.
 	MaxUpload int64
 	Static    fs.FS // the built frontend
@@ -117,6 +121,7 @@ func New(o Options) http.Handler {
 	mux.HandleFunc("POST /api/processes/{pid}/nice", a.need(auth.ModProcesses, auth.Write, a.reniceProcess))
 	a.registerFileRoutes(mux)
 	a.registerAccountRoutes(mux)
+	a.registerDockerRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such endpoint.")
