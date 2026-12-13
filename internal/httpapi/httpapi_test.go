@@ -15,6 +15,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/KortzLab/kageos/internal/assistant"
 	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
 	"github.com/KortzLab/kageos/internal/backups"
@@ -117,9 +118,10 @@ func newTestServer(t *testing.T) testServer {
 	jobManager := jobs.NewManager(nil)
 	opts := Options{
 		DB: db, Auth: svc, Static: static, Log: log,
-		Audit:   audit.New(db, log, c.now),
-		Jobs:    jobManager,
-		Backups: &backups.Manager{Store: &backups.Store{DB: db, Box: box, Now: c.now}, Restic: "/nonexistent/restic"},
+		Audit:     audit.New(db, log, c.now),
+		Jobs:      jobManager,
+		Assistant: &assistant.Manager{Store: &assistant.Store{DB: db, Box: box}, Now: c.now, System: "You help."},
+		Backups:   &backups.Manager{Store: &backups.Store{DB: db, Box: box, Now: c.now}, Restic: "/nonexistent/restic"},
 		Deploys: &deploys.Manager{
 			DB: db, Box: box, Paths: deploys.Paths{Source: filepath.Join(dir, "apps"), Config: filepath.Join(dir, "apps-config"), Units: filepath.Join(dir, "units")},
 			Now: c.now, LinuxUsers: svc.LinuxUsers,

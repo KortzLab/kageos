@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/KortzLab/kageos/internal/assistant"
 	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
 	"github.com/KortzLab/kageos/internal/backups"
@@ -190,6 +191,8 @@ func run(configPath string) error {
 			ACME:          acmeConfig,
 			Databases:     databaseManager,
 			Backups:       backupManager,
+			Assistant:     &assistant.Manager{Store: &assistant.Store{DB: db, Box: box}, Now: time.Now, System: assistantSystem(hostname)},
+			Metrics:       assistantMetrics(),
 			Deploys:       &deploys.Manager{DB: db, Box: box, Paths: deploys.DefaultPaths, Now: time.Now, LinuxUsers: sysusers.Mappable, Systemctl: deploys.SystemSystemctl},
 			Terminal:      terminals,
 			Snippets:      &terminal.Snippets{DB: db, Now: time.Now},
@@ -319,6 +322,32 @@ func loadCertificate(cfg config.Config) (tls.Certificate, error) {
 		return cert, nil
 	}
 	return certs.SelfSigned(filepath.Join(cfg.DataDir, "tls"), time.Now())
+}
+
+// assistantSystem is what the assistant's model is told first.
+func assistantSystem(hostname string) string {
+	return "You are the assistant of KageOS, the web panel of the Linux server " + hostname + ". " +
+		"You help its administrators understand and run it. Look things up with the tools instead of guessing, " +
+		"and say what you found. Tools that change the server run only once the person approves them, so propose " +
+		"one only when it is the right next step, and say why. Only the tools this person may use are available. " +
+		"Answer briefly and plainly, give units with numbers, and use sentence case."
+}
+
+// assistantMetrics reads metrics for the assistant: two samples a second
+// apart, so CPU use is measured rather than zero.
+func assistantMetrics() httpapi.Metrics {
+	return func(ctx context.Context) (sysinfo.Metrics, error) {
+		var c sysinfo.Collector
+		if _, err := c.Collect(ctx); err != nil {
+			return sysinfo.Metrics{}, err
+		}
+		select {
+		case <-ctx.Done():
+			return sysinfo.Metrics{}, ctx.Err()
+		case <-time.After(time.Second):
+		}
+		return c.Collect(ctx)
+	}
 }
 
 // runDueBackups starts the backup plans whose time has come, marking each

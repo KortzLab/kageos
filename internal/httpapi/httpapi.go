@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/time/rate"
 
+	"github.com/KortzLab/kageos/internal/assistant"
 	"github.com/KortzLab/kageos/internal/audit"
 	"github.com/KortzLab/kageos/internal/auth"
 	"github.com/KortzLab/kageos/internal/backups"
@@ -58,6 +59,10 @@ type Options struct {
 	// Sites keeps the websites nginx serves; ACME says where certificates
 	// come from.
 	Sites *sites.Manager
+	// Assistant runs conversations with a language model.
+	Assistant *assistant.Manager
+	// Metrics reads the server's metrics for the assistant.
+	Metrics Metrics
 	// Backups runs backup plans with restic.
 	Backups *backups.Manager
 	// Databases manages the database servers; nil where unsupported.
@@ -145,6 +150,7 @@ func New(o Options) http.Handler {
 	a.registerDeployRoutes(mux)
 	a.registerDatabaseRoutes(mux)
 	a.registerBackupRoutes(mux)
+	a.registerAssistantRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such endpoint.")
